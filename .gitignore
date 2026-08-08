@@ -1,33 +1,77 @@
-# Dependencias
+# ==========================================
+# CDev Studio Platform - Global Git Ignore
+# ==========================================
+
+# ------------------------------------------
+# 1. Dependencias y Manejadores de Paquetes
+# ------------------------------------------
 node_modules/
+**/node_modules/
 .pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/build-state.yml
 bun.lockb
 
-# Builds y salida de compilación
+# ------------------------------------------
+# 2. Builds, Compilación y Salidas
+# ------------------------------------------
 dist/
+**/dist/
 build/
+**/build/
 .output/
+.next/
+.nuxt/
+.vuepress/dist/
+.cache/
+.turbo/
+*.tsbuildinfo
 
-# Logs y temporales
+# ------------------------------------------
+# 3. Logs y Archivos Temporales
+# ------------------------------------------
 *.log
+**/logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 .DS_Store
+Thumbs.db
 
-# Archivos de entorno locales (NO comitear secretos)
+# ------------------------------------------
+# 4. Archivos de Entorno y Secretos (CRÍTICO)
+# ------------------------------------------
 .env
 .env.local
 .env.development.local
+.env.test.local
 .env.production.local
+*.env
+!*.env.example
 
-# IDEs y Editores
+# ------------------------------------------
+# 5. IDEs, Editores y Entornos de Desarrollo
+# ------------------------------------------
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+!.vscode/tasks.json
 .idea/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.swp
+*.swo
+
+# ------------------------------------------
+# 6. Reportes de Cobertura y Testing
+# ------------------------------------------
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+.jest/
