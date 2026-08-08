@@ -1,117 +1,138 @@
 # CDev Studio Platform (`cdev-platform`)
 
-> **Arquitectura de Monorrepo Híbrido Basada en Git Submodules**  
+> **Plataforma Tecnológica CDev Studio - Monorrepo Híbrido & Microservicios Desacoplados**  
 > Repositorio Núcleo de Gobernanza, Contexto de IA y Orquestación Global.
 
 ---
 
 ## 📌 Visión General del Ecosistema
 
-**CDev Studio** está estructurado como una plataforma desacoplada pero unificada. Cada módulo principal mantiene su propio repositorio independiente, mientras que `cdev-platform` actúa como el **superproyecto padre** que controla versiones compatibles, documentación técnica y contextos de Inteligencia Artificial.
+**CDev Studio** es una plataforma tecnológica escalable estructurada en dos capas principales:
+
+1. **Aplicaciones Front-end (`apps/`)**: Tres aplicaciones independientes gestionadas mediante **Git Submodules**.
+2. **Servicios Backend (`services/`)**: Tres microservicios independientes construidos con **TypeScript + Express**, validados con **Zod** y protegidos con **JWT / RBAC**.
 
 ```
 cdev-platform/
 ├── apps/
-│   ├── landing/           # Landing Page & Portal Comercial (Submódulo)
-│   ├── client-dashboard/  # Portal de Clientes SaaS (Submódulo)
-│   └── backoffice/        # Panel de Administración Interno (Submódulo)
+│   ├── landing/           # Landing Page & Portal Comercial (:3000) [Submódulo Git]
+│   ├── client-dashboard/  # Portal de Clientes SaaS (:3001) [Submódulo Git]
+│   └── backoffice/        # Panel de Administración Interno (:3002) [Submódulo Git]
 │
-├── docs/                  # Documentación Técnica & Contexto de IA
+├── services/
+│   ├── auth-api/          # Microservicio de Autenticación, JWT & RBAC (:4001)
+│   ├── projects-api/      # Microservicio de Proyectos, Entregables e Hitos (:4002)
+│   └── clients-api/       # Microservicio CRM de Empresas Clientes (:4003)
+│
+├── docs/                  # Documentación Técnica & Fuente de Verdad del Sistema
 │   ├── ai-context.md      # Contexto Maestro para LLMs (Gemini, Antigravity, Copilot, Cursor)
-│   ├── architecture.md    # Especificación de Arquitectura Híbrida
-│   ├── database.md        # Estrategia de Base de Datos y Persistencia
-│   ├── api-contracts.md   # Contratos de API REST / GraphQL / gRPC
-│   └── design-system.md   # Tokens de Diseño Visual & UI
+│   ├── architecture.md    # Especificación de Arquitectura y Puertos
+│   ├── database.md        # Modelo Entidad-Relación y Esquemas de Base de Datos
+│   ├── api-contracts.md   # Especificación OpenAPI 3.0 & Contratos de APIs
+│   └── design-system.md   # Tokens de Diseño Visual & Estética UI
 │
-├── scripts/               # Scripts de Automatización (Bash & PowerShell)
-│   ├── setup.sh (.ps1)    # Cloned inicial & inicialización de submódulos
+├── scripts/               # Scripts de Automatización Multi-Plataforma (Bash & PowerShell)
+│   ├── setup.sh (.ps1)    # Setup inicial & clonación recursiva de submódulos
 │   ├── sync-submodules.sh # Sincronización de ramas y punteros
-│   └── check-health.sh    # Diagnóstico de salud de submódulos
+│   └── check-health.sh    # Diagnóstico de salud y estado de Git
 │
-├── AGENTS.md              # Contexto y directivas de desarrollo para IAs
-├── README.md              # Guía operativa del proyecto
-└── .gitmodules            # Configuración de submódulos Git
+├── AGENTS.md              # Directivas globales de desarrollo y gobernanza para IAs
+├── README.md              # Manual operativo principal para desarrolladores
+├── .gitmodules            # Mapeo oficial de submódulos Git
+├── .env.example           # Plantilla global de variables de entorno
+└── .editorconfig          # Reglas de formateo universal
 ```
 
 ---
 
-## 🚀 Repositorios de los Submódulos
+## 🌐 Matriz de Aplicaciones y Servicios Backend
 
-| Módulo | Directorio Local | Repositorio GitHub Original |
-| :--- | :--- | :--- |
-| **Landing Page** | `apps/landing` | [cdev_landing.git](https://github.com/cristianbarreiro/cdev_landing.git) |
-| **Client Dashboard** | `apps/client-dashboard` | [cdev_client_dashboard.git](https://github.com/cristianbarreiro/cdev_client_dashboard.git) |
-| **Backoffice** | `apps/backoffice` | [cdev_backoffice.git](https://github.com/cristianbarreiro/cdev_backoffice.git) |
+| Módulo / Servicio | Ruta | Puerto | Tipo | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| **Landing Page** | `apps/landing` | `3000` | Frontend | Portal comercial público y captación de leads |
+| **Client Dashboard** | `apps/client-dashboard` | `3001` | Frontend | Portal interactivo para clientes |
+| **Backoffice** | `apps/backoffice` | `3002` | Frontend | Panel de control interno y CRM operativo |
+| **Auth API** | `services/auth-api` | `4001` | Backend | Autenticación JWT, contraseñas bcrypt, RBAC (`admin`, `client`, `developer`) |
+| **Projects API** | `services/projects-api` | `4002` | Backend | CRUD de proyectos, hitos, entregables y progreso |
+| **Clients API** | `services/clients-api` | `4003` | Backend | CRM corporativo de empresas y contactos |
 
 ---
 
-## 🛠️ Guía Rápida de Comandos Git
+## 🚀 Guía de Inicio Rápido
 
-### 1. Clonación del Proyecto Completo
-
-Para clonar la plataforma con todos sus submódulos en un solo paso:
+### 1. Clonar la Plataforma con Submódulos
 
 ```bash
 git clone --recurse-submodules https://github.com/cristianbarreiro/cdevstudio_platform.git cdev-platform
 cd cdev-platform
 ```
 
-Si clonaste sin la bandera `--recurse-submodules`:
+*(Si se clonó sin `--recurse-submodules`, ejecutar: `git submodule update --init --recursive`)*.
+
+### 2. Configurar Variables de Entorno
+
+Copiar la plantilla global `.env.example` para configurar los puertos y secretos JWT:
 
 ```bash
-git submodule update --init --recursive
+cp .env.example .env
+```
+
+### 3. Iniciar los Microservicios Backend
+
+Para ejecutar un microservicio en modo desarrollo con recarga automática:
+
+```bash
+# Auth API (Puerto 4001)
+cd services/auth-api
+npm install
+npm run dev
+
+# Projects API (Puerto 4002)
+cd services/projects-api
+npm install
+npm run dev
+
+# Clients API (Puerto 4003)
+cd services/clients-api
+npm install
+npm run dev
 ```
 
 ---
 
-### 2. Trabajo Diario e Individual en un Submódulo
+## 🛠️ Workflows de Git y Submódulos
 
-Cuando trabajas en una aplicación específica (ej. `apps/landing`):
+### Modificar una Aplicación Frontend (`apps/landing`, `apps/client-dashboard`, `apps/backoffice`)
 
-1. **Entrar al directorio del submódulo**:
+1. Entrar a la carpeta de la app:
    ```bash
    cd apps/landing
    git checkout main
    git pull origin main
    ```
-2. **Realizar cambios y comitear en el repositorio hijo**:
+2. Realizar cambios y comitear en el repositorio hijo:
    ```bash
    git add .
-   git commit -m "feat: agrega sección de casos de éxito"
+   git commit -m "feat: agrega nueva funcionalidad"
    git push origin main
    ```
-3. **Actualizar el puntero en el repositorio padre (`cdev-platform`)**:
+3. Registrar la actualización de versión en el superproyecto (`cdev-platform`):
    ```bash
-   cd ../.. # Regresar a la raíz de cdev-platform
+   cd ../..
    git add apps/landing
-   git commit -m "chore(landing): actualizar puntero de submódulo a última versión de main"
+   git commit -m "chore(landing): actualizar puntero de submódulo"
    git push origin main
    ```
 
 ---
 
-### 3. Sincronización Completa del Equipo
+## 📜 Gobernanza de Documentación (Regla de Oro)
 
-Para traer las últimas versiones de todos los submódulos registrados en el superproyecto:
+Cualquier cambio arquitectónico, incorporación de endpoints, servicios o modificación de carpetas debe ser **reflejado de inmediato en la documentación**:
 
-```bash
-# Opción A: Vía scripts de automatización
-./scripts/sync-submodules.sh      # En Linux/macOS
-.\scripts\sync-submodules.ps1    # En Windows PowerShell
-
-# Opción B: Comando Git directo
-git submodule update --remote --merge
-```
-
----
-
-## 🤖 Integración con Asistentes de IA (Google AI Studio, Gemini, Antigravity, Copilot, Cursor)
-
-Para que las herramientas de IA tengan el 100% de contexto arquitectónico y de reglas de negocio al generar código:
-
-1. El archivo principal de instrucciones para agentes es [`AGENTS.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/AGENTS.md).
-2. El mapa técnico y reglas de negocio para LLMs están detallados en [`docs/ai-context.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/ai-context.md).
-3. Cada aplicación individual cuenta con su propio `AGENTS.md` dentro de `apps/<app_name>/AGENTS.md`.
+- **[`AGENTS.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/AGENTS.md)**: Contexto y reglas para IAs.
+- **[`README.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/README.md)**: Guía operativa para desarrolladores.
+- **[`docs/`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/)**: Especificaciones técnicas (`architecture.md`, `database.md`, `api-contracts.md`, `ai-context.md`, `design-system.md`).
 
 ---
 

@@ -5,56 +5,91 @@
 
 ---
 
+## 🚨 DIRECTIVA STRICTA DE GOBERNANZA DE DOCUMENTACIÓN
+
+Cualquier agente de IA (Antigravity, Gemini, Copilot, Cursor, etc.) o desarrollador que agregue, modifique o elimine funcionalidades, endpoints, servicios o módulos en este repositorio **DEBE ACTUALIZAR INMEDIATAMENTE**:
+
+1. **`AGENTS.md`** (Raíz y submódulos afectados).
+2. **`README.md`** (Instrucciones para desarrolladores y estructura).
+3. **Archivos de `docs/`** (`architecture.md`, `database.md`, `api-contracts.md`, `ai-context.md`, `design-system.md`).
+
+> **Regla de Oro**: La documentación es la **Fuente Única de Verdad (Single Source of Truth)**. Nunca se debe dar por terminada una tarea o refactorización sin haber sincronizado completamente la documentación correspondiente.
+
+---
+
 ## 1. Contexto Global del Proyecto
 
 `cdev-platform` es el repositorio padre (**superproyecto**) de **CDev Studio**. Funciona como núcleo de gobernanza arquitectónica, centralización de documentación técnica y contexto unificado para IA.
 
 El ecosistema está compuesto por dos capas principales:
 
-1. **Aplicaciones Front-end (`apps/`)**:
-   - **`apps/landing`**: Portal público, landing page comercial y captación de leads.
-   - **`apps/client-dashboard`**: Portal cliente para seguimiento de proyectos, entregables y soporte.
-   - **`apps/backoffice`**: Panel de administración interno para gestión operativa y CRM de clientes.
+### A. Aplicaciones Front-end (`apps/`) - Submódulos Git
+- **`apps/landing`** (Puerto 3000): Portal público, landing page comercial y captación de leads. Apunta a `cdev_landing.git`.
+- **`apps/client-dashboard`** (Puerto 3001): Portal cliente SaaS para seguimiento de proyectos, entregables y soporte. Apunta a `cdev_client_dashboard.git`.
+- **`apps/backoffice`** (Puerto 3002): Panel de administración interno para gestión operativa, CRM y finanzas. Apunta a `cdev_backoffice.git`.
 
-2. **Servicios Backend Desacoplados (`services/`)**:
-   - **`services/auth-api`** (Puerto 4001): Autenticación JWT, emisión de tokens y control de roles RBAC (`admin`, `client`, `developer`).
-   - **`services/projects-api`** (Puerto 4002): CRUD de proyectos, hitos, entregables y estados.
-   - **`services/clients-api`** (Puerto 4003): Gestión CRM de clientes corporativos y perfiles.
+### B. Capa de Servicios Backend (`services/`) - Microservicios Desacoplados
+- **`services/auth-api`** (Puerto 4001): Autenticación JWT, emisión/rotación de tokens y RBAC (`admin`, `client`, `developer`).
+- **`services/projects-api`** (Puerto 4002): CRUD de proyectos, estados, hitos, entregables y cálculo de progreso.
+- **`services/clients-api`** (Puerto 4003): Gestión CRM de empresas clientes y perfiles corporativos.
 
 ---
 
-## 2. Principios de Arquitectura Monorrepo Híbrido
+## 2. Mapa Completo del Sistema
+
+```
+cdev-platform/
+├── apps/
+│   ├── landing/              # Submódulo Git -> cdev_landing.git (React 19 + Vite)
+│   ├── client-dashboard/     # Submódulo Git -> cdev_client_dashboard.git (React 19 + Vite)
+│   └── backoffice/           # Submódulo Git -> cdev_backoffice.git (React 19 + Vite)
+│
+├── services/
+│   ├── auth-api/             # Microservicio Auth & RBAC (Express + TS + JWT :4001)
+│   ├── projects-api/         # Microservicio Proyectos & Entregables (Express + TS :4002)
+│   └── clients-api/          # Microservicio CRM Clientes (Express + TS :4003)
+│
+├── docs/
+│   ├── ai-context.md         # Contexto Maestro para IAs (Gemini, Antigravity, Copilot, Cursor)
+│   ├── architecture.md       # Especificación de Arquitectura Híbrida & Diagramas
+│   ├── database.md           # Modelo ER, esquemas de BD y migraciones
+│   ├── api-contracts.md      # Especificación OpenAPI 3.0 / DTOs / RFC 7807
+│   └── design-system.md      # Tokens de diseño visual UI (Dark mode, Glassmorphism)
+│
+├── scripts/
+│   ├── setup.sh / .ps1       # Cloned inicial & setup recursivo de submódulos
+│   ├── sync-submodules.sh/.ps1 # Sincronización de ramas y punteros de Git
+│   └── check-health.sh / .ps1# Script de diagnóstico de estado de Git
+│
+├── AGENTS.md                 # Directivas globales de gobernanza para IAs
+├── README.md                 # Manual operativo principal para desarrolladores
+├── .gitmodules               # Configuración de submódulos Git
+├── .env.example              # Variables de entorno globales
+└── .editorconfig             # Reglas de formateo universal
+```
+
+---
+
+## 3. Principios de Arquitectura Monorrepo Híbrido
 
 1. **Aislamiento de Aplicaciones**: Cada aplicación en `apps/` es un repositorio Git independiente con su propio historial, versiones y pipeline de CI/CD.
 2. **Punteros de Commit Explícitos**: El superproyecto `cdev-platform` rastrea hashes específicos de commits de cada submódulo, garantizando la compatibilidad entre versiones del ecosistema.
 3. **No Romper la Independencia**: No crear dependencias cruzadas directas por ruta de archivos relativa entre submódulos (ej: `import x from '../../landing/src/...'` está **ESTRICTAMENTE PROHIBIDO**).
-4. **Comunicación Vía APIs/Contratos**: Toda interacción entre aplicaciones debe ser mediante APIs públicas REST/GraphQL/gRPC o tipos compartidos documentados en `docs/api-contracts.md`.
+4. **Comunicación Vía APIs/Contratos**: Toda interacción entre aplicaciones y backend debe realizarse mediante los microservicios en `services/` a través de APIs REST documentadas en `docs/api-contracts.md`.
 
 ---
 
-## 3. Directivas de Trabajo para Agentes de IA
+## 4. Estándar de Código y Convenciones Tecnológicas
 
-Cualquier asistente de IA (Antigravity, Gemini, Copilot, Cursor, etc.) que trabaje en esta plataforma debe cumplir las siguientes reglas:
-
-### A. Contexto de Edición
-- Al realizar modificaciones dentro de un submódulo (`apps/<app_name>`), recuerda que estás modificando el repositorio hijo.
-- **Jamás hacer commits parciales** en el repositorio padre sin antes haber comiteado los cambios en la rama correspondiente del repositorio hijo.
-- Antes de proponer cambios, consultar la documentación de arquitectura en [`docs/architecture.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/architecture.md) y [`docs/ai-context.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/ai-context.md).
-
-### B. Estándar de Código
-- **Framework Core**: React 19 + TypeScript.
-- **Build Tool**: Vite / Bun.
-- **Estilos**: TailwindCSS v4 + Lucide Icons + Motion (Framer Motion).
-- **Tipado**: TypeScript estricto. Prohibido usar `any`. Definir interfaces claras y exportables.
-- **Diseño**: Mantener una estética visual impecable, moderna (dark mode, glassmorphism, microanimaciones fluidas).
-
-### C. Verificación y Calidad
-- Tras modificar código dentro de una aplicación, ejecutar `npm run lint` o `tsc --noEmit` y `npm run build` en el contexto de esa app específica para asegurar cero errores de compilación.
-- Verificar que el estado de los submódulos permanezca limpio (`git status`) antes de registrar actualizaciones de punteros en el superproyecto.
+- **Front-end**: React 19 + TypeScript (Vite) + TailwindCSS v4 + Lucide Icons + Motion.
+- **Back-end**: Node.js + TypeScript (Express) + Zod validation + JWT auth + bcryptjs.
+- **Tipado**: TypeScript estricto. Prohibido el uso de `any`. Definir interfaces exportables e inmutables.
+- **Errores**: Formato RFC 7807 Problem Details en todas las APIs.
+- **Seguridad**: Autenticación Bearer JWT en header `Authorization`. Control de acceso RBAC por rol (`admin`, `client`, `developer`).
 
 ---
 
-## 4. Estructura de Documentación de IA
+## 5. Estructura de Documentación Técnica
 
 - **Visión General e Integración de IA**: [`docs/ai-context.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/ai-context.md)
 - **Arquitectura de Monorrepo Híbrido**: [`docs/architecture.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/architecture.md)
