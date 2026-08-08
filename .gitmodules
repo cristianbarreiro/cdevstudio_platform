@@ -1,0 +1,9 @@
+[submodule "apps/landing"]
+	path = apps/landing
+	url = https://github.com/cristianbarreiro/cdev_landing.git
+[submodule "apps/client-dashboard"]
+	path = apps/client-dashboard
+	url = https://github.com/cristianbarreiro/cdev_client_dashboard.git
+[submodule "apps/backoffice"]
+	path = apps/backoffice
+	url = https://github.com/cristianbarreiro/cdev_backoffice.git
