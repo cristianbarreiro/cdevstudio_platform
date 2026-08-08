@@ -9,11 +9,17 @@
 
 `cdev-platform` es el repositorio padre (**superproyecto**) de **CDev Studio**. Funciona como núcleo de gobernanza arquitectónica, centralización de documentación técnica y contexto unificado para IA.
 
-El ecosistema está compuesto por repositorios independientes integrados mediante **Git Submodules** en el directorio `/apps`:
+El ecosistema está compuesto por dos capas principales:
 
-- **`apps/landing`**: Portal público, landing page comercial, captación de leads y presentación de servicios de CDev Studio.
-- **`apps/client-dashboard`**: Portal cliente para seguimiento de proyectos, entregables, facturación y soporte.
-- **`apps/backoffice`**: Panel de administración interno para gestión operativa, métricas de negocio y administración de clientes.
+1. **Aplicaciones Front-end (`apps/`)**:
+   - **`apps/landing`**: Portal público, landing page comercial y captación de leads.
+   - **`apps/client-dashboard`**: Portal cliente para seguimiento de proyectos, entregables y soporte.
+   - **`apps/backoffice`**: Panel de administración interno para gestión operativa y CRM de clientes.
+
+2. **Servicios Backend Desacoplados (`services/`)**:
+   - **`services/auth-api`** (Puerto 4001): Autenticación JWT, emisión de tokens y control de roles RBAC (`admin`, `client`, `developer`).
+   - **`services/projects-api`** (Puerto 4002): CRUD de proyectos, hitos, entregables y estados.
+   - **`services/clients-api`** (Puerto 4003): Gestión CRM de clientes corporativos y perfiles.
 
 ---
 

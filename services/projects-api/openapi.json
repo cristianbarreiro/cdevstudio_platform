@@ -1,0 +1,51 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CDev Studio - Projects API",
+    "version": "1.0.0",
+    "description": "Microservicio de gestión de proyectos, hitos, entregables y estados."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4002/api/v1",
+      "description": "Servidor Local de Desarrollo"
+    }
+  ],
+  "paths": {
+    "/projects": {
+      "get": {
+        "summary": "Obtener lista de proyectos (filtrados según el rol del usuario autenticado)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Lista de proyectos obtenida exitosamente." }
+        }
+      },
+      "post": {
+        "summary": "Crear un nuevo proyecto (Requiere permisos de administrador)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "201": { "description": "Proyecto creado." }
+        }
+      }
+    },
+    "/projects/{id}": {
+      "get": {
+        "summary": "Obtener detalle de un proyecto por ID",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalles del proyecto." },
+          "404": { "description": "Proyecto no encontrado o sin permisos." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

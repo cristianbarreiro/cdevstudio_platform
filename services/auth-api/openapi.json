@@ -1,0 +1,67 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CDev Studio - Auth API",
+    "version": "1.0.0",
+    "description": "Microservicio de autenticación, autorización JWT y gestión de roles RBAC."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4001/api/v1",
+      "description": "Servidor Local de Desarrollo"
+    }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "summary": "Autenticar usuario y generar tokens JWT",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "example": "admin@cdevstudio.com" },
+                  "password": { "type": "string", "example": "admin123" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login exitoso con tokens de acceso y refresh." },
+          "401": { "description": "Credenciales inválidas." }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "summary": "Registrar un nuevo usuario",
+        "responses": {
+          "201": { "description": "Usuario registrado exitosamente." }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "summary": "Obtener perfil del usuario autenticado",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Perfil del usuario." },
+          "401": { "description": "No autorizado." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

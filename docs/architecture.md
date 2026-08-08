@@ -1,87 +1,74 @@
 # Especificación de Arquitectura de Plataforma (`docs/architecture.md`)
 
 > **CDev Studio Superproject Architecture**  
-> Diseño de monorrepo híbrido, aislamiento de capas y estrategia de integración.
+> Diseño de monorrepo híbrido, capa de microservicios backend y estrategia de integración.
 
 ---
 
 ## 1. Visión General de la Arquitectura
 
-`cdev-platform` implementa el patrón de **Monorrepo Híbrido Basado en Git Submodules**. Este enfoque resuelve el dilema clásico entre Monorrepo y Multirrepo:
+`cdev-platform` implementa el patrón de **Monorrepo Híbrido con Capa de Servicios Desacoplada**:
 
 ```mermaid
 graph TD
     Super[cdev-platform / Superproyecto] --> AppsDir[apps/]
+    Super --> ServicesDir[services/]
     Super --> DocsDir[docs/]
     Super --> ScriptsDir[scripts/]
 
-    AppsDir --> Landing[apps/landing -> cdev_landing.git]
-    AppsDir --> ClientDash[apps/client-dashboard -> cdev_client_dashboard.git]
-    AppsDir --> Backoffice[apps/backoffice -> cdev_backoffice.git]
+    AppsDir --> Landing[apps/landing]
+    AppsDir --> ClientDash[apps/client-dashboard]
+    AppsDir --> Backoffice[apps/backoffice]
 
-    subgraph "Futura Extensión"
-        ServicesDir[services/] -.-> AuthAPI[services/auth-api]
-        ServicesDir -.-> ProjectsAPI[services/projects-api]
-        ServicesDir -.-> ClientsAPI[services/clients-api]
-    end
-    Super -.-> ServicesDir
+    ServicesDir --> AuthAPI[services/auth-api :4001]
+    ServicesDir --> ProjectsAPI[services/projects-api :4002]
+    ServicesDir --> ClientsAPI[services/clients-api :4003]
+
+    Backoffice -->|HTTP REST JWT| AuthAPI
+    Backoffice -->|HTTP REST JWT| ProjectsAPI
+    Backoffice -->|HTTP REST JWT| ClientsAPI
+
+    ClientDash -->|HTTP REST JWT| AuthAPI
+    ClientDash -->|HTTP REST JWT| ProjectsAPI
 ```
-
-### Ventajas del Enfoque Híbrido
-- **Autonomía Operativa**: Cada equipo de desarrollo puede clonar y trabajar únicamente en su aplicación (`cdev_landing.git`) sin sobrecargarse de código innecesario.
-- **Orquestación Centralizada**: El repositorio padre `cdev-platform` mantiene las referencias exactas de las versiones compatibles de todo el sistema.
-- **Seguridad y Permisos Fine-Grained**: Permite otorgar permisos de Git diferenciados por repositorio a clientes o contratistas externos.
 
 ---
 
-## 2. Límites y Fronteras de Dominio
+## 2. Límites y Capas de la Plataforma
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                          CDev Studio Ecosystem                         │
+│                        FRONTEND APPLICATIONS (apps/)                   │
 ├───────────────────────┬────────────────────────┬───────────────────────┤
 │     apps/landing      │  apps/client-dashboard │    apps/backoffice    │
 │  (Portal Comercial)   │    (Portal Cliente)    │ (Gestión Operativa)   │
-├───────────────────────┼────────────────────────┼───────────────────────┤
-│ • Branding & UX       │ • Mis Proyectos        │ • CRM de Clientes     │
-│ • Captación Leads     │ • Entregables          │ • Control Financiero  │
-│ • Catálogo Servicios  │ • Soporte & Tickets    │ • Gestión de Proyectos│
-│ • Formulario Contacto │ • Facturación Cliente  │ • Métricas Globales   │
+└───────────┬───────────┴───────────┬────────────┴───────────┬───────────┘
+            │                       │                        │
+            ▼                       ▼                        ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                       BACKEND SERVICES LAYER (services/)               │
+├───────────────────────┬────────────────────────┬───────────────────────┤
+│   services/auth-api   │  services/projects-api │  services/clients-api │
+│     (Puerto 4001)     │     (Puerto 4002)      │     (Puerto 4003)     │
+│ • Autenticación JWT   │ • CRUD Proyectos       │ • CRM de Clientes     │
+│ • Permisos RBAC       │ • Entregables e Hitos  │ • Datos Corporativos  │
+│ • Usuarios & Roles    │ • Avance Porcentual    │ • Contactos Clave     │
 └───────────────────────┴────────────────────────┴───────────────────────┘
 ```
 
 ---
 
-## 3. Estrategia de Comunicación Inter-Aplicaciones
+## 3. Matriz de Puertos y Servicios Backend
 
-### A. Autenticación y Single Sign-On (SSO)
-- Las aplicaciones comparten un dominio raíz (`.cdevstudio.com`).
-- La autenticación emite un **JSON Web Token (JWT)** firmado centralmente, almacenado en HttpOnly Secure Cookies o en sesión compartida.
-- Si un cliente inicia sesión en `landing`, es redirigido a `client-dashboard.cdevstudio.com` conservando la sesión activa.
-
-### B. Comunicación HTTP & Eventos
-- Ninguna app frontend lee o modifica archivos de otra app en tiempo de compilación o ejecución.
-- Toda comunicación se realiza vía REST / GraphQL APIs mediante contratos OpenAPI estrictos.
+| Servicio | Puerto | Descripción | Autenticación |
+| :--- | :--- | :--- | :--- |
+| **`auth-api`** | `4001` | Emisión JWT, comprobación de roles, login, refresh tokens | Pública / Bearer JWT |
+| **`projects-api`** | `4002` | Gestión de ciclo de vida de proyectos, hitos y entregables | Requiere Bearer JWT |
+| **`clients-api`** | `4003` | Gestión CRM de clientes, contactos y métricas corporativas | Requiere Bearer JWT (Admin) |
 
 ---
 
-## 4. Evolución Hacia Microservicios (`services/`)
+## 4. Estrategia de Autenticación y RBAC
 
-En etapas de mayor madurez o escalabilidad de la startup, la arquitectura admite la incorporación de APIs independientes bajo la carpeta `services/`:
-
-```
-cdev-platform/
-├── apps/
-│   ├── landing/
-│   ├── client-dashboard/
-│   └── backoffice/
-└── services/
-    ├── auth-api/
-    ├── projects-api/
-    ├── clients-api/
-    └── notifications-api/
-```
-
-### Reglas de Integración de `services/`
-1. Cada servicio en `services/` puede montarse como un nuevo **Git Submodule** apuntando a su repositorio backend correspondiente (ej. `cdev_auth_api.git`).
-2. La arquitectura frontend permanece **intacta**; solo cambiarán las variables de entorno de los frontends para apuntar a los nuevos dominios de APIs de producción.
+- **Controlador Centralizado (`auth-api`)**: Emite tokens firmados con roles `admin`, `client` o `developer`.
+- **Inyección de Contexto**: Cada microservicio verifica el token JWT entrante en el header `Authorization: Bearer <token>` y filtra los recursos accesibles según el rol y el `clientId` del payload.

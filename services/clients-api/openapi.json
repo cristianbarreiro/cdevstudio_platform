@@ -1,0 +1,41 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CDev Studio - Clients API",
+    "version": "1.0.0",
+    "description": "Microservicio CRM de administración de clientes y empresas."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4003/api/v1",
+      "description": "Servidor Local de Desarrollo"
+    }
+  ],
+  "paths": {
+    "/clients": {
+      "get": {
+        "summary": "Obtener lista de clientes",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Lista de clientes obtenida." }
+        }
+      },
+      "post": {
+        "summary": "Crear un nuevo cliente corporativo",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "201": { "description": "Cliente creado exitosamente." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}
