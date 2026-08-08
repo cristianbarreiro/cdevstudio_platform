@@ -35,14 +35,24 @@ El ecosistema está compuesto por dos capas principales:
 
 ---
 
-## 2. Mapa Completo del Sistema
+## 2. Orquestación de Desarrollo Simultáneo
+
+El superproyecto incluye scripts globales en `package.json` utilizando `concurrently` para lanzar todo el ecosistema con un solo comando:
+
+- **`npm run dev`**: Inicia los 3 microservicios backend y las 3 apps frontend simultáneamente con logs etiquetados por color.
+- **`npm run dev:services`**: Inicia solo la capa de microservicios backend (`:4001`, `:4002`, `:4003`).
+- **`npm run dev:apps`**: Inicia solo la capa de aplicaciones frontend (`:3000`, `:3001`, `:3002`).
+
+---
+
+## 3. Mapa Completo del Sistema
 
 ```
 cdev-platform/
 ├── apps/
-│   ├── landing/              # Submódulo Git -> cdev_landing.git (React 19 + Vite)
-│   ├── client-dashboard/     # Submódulo Git -> cdev_client_dashboard.git (React 19 + Vite)
-│   └── backoffice/           # Submódulo Git -> cdev_backoffice.git (React 19 + Vite)
+│   ├── landing/              # Submódulo Git -> cdev_landing.git (React 19 + Vite :3000)
+│   ├── client-dashboard/     # Submódulo Git -> cdev_client_dashboard.git (React 19 + Vite :3001)
+│   └── backoffice/           # Submódulo Git -> cdev_backoffice.git (React 19 + Vite :3002)
 │
 ├── services/
 │   ├── auth-api/             # Microservicio Auth & RBAC (Express + TS + JWT :4001)
@@ -63,6 +73,7 @@ cdev-platform/
 │
 ├── AGENTS.md                 # Directivas globales de gobernanza para IAs
 ├── README.md                 # Manual operativo principal para desarrolladores
+├── package.json              # Orquestador global de desarrollo simultáneo
 ├── .gitmodules               # Configuración de submódulos Git
 ├── .env.example              # Variables de entorno globales
 └── .editorconfig             # Reglas de formateo universal
@@ -70,7 +81,7 @@ cdev-platform/
 
 ---
 
-## 3. Principios de Arquitectura Monorrepo Híbrido
+## 4. Principios de Arquitectura Monorrepo Híbrido
 
 1. **Aislamiento de Aplicaciones**: Cada aplicación en `apps/` es un repositorio Git independiente con su propio historial, versiones y pipeline de CI/CD.
 2. **Punteros de Commit Explícitos**: El superproyecto `cdev-platform` rastrea hashes específicos de commits de cada submódulo, garantizando la compatibilidad entre versiones del ecosistema.
@@ -79,7 +90,7 @@ cdev-platform/
 
 ---
 
-## 4. Estándar de Código y Convenciones Tecnológicas
+## 5. Estándar de Código y Convenciones Tecnológicas
 
 - **Front-end**: React 19 + TypeScript (Vite) + TailwindCSS v4 + Lucide Icons + Motion.
 - **Back-end**: Node.js + TypeScript (Express) + Zod validation + JWT auth + bcryptjs.
@@ -89,7 +100,7 @@ cdev-platform/
 
 ---
 
-## 5. Estructura de Documentación Técnica
+## 6. Estructura de Documentación Técnica
 
 - **Visión General e Integración de IA**: [`docs/ai-context.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/ai-context.md)
 - **Arquitectura de Monorrepo Híbrido**: [`docs/architecture.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/docs/architecture.md)

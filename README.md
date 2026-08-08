@@ -38,6 +38,7 @@ cdev-platform/
 │
 ├── AGENTS.md              # Directivas globales de desarrollo y gobernanza para IAs
 ├── README.md              # Manual operativo principal para desarrolladores
+├── package.json           # Orquestación de desarrollo global con concurrently
 ├── .gitmodules            # Mapeo oficial de submódulos Git
 ├── .env.example           # Plantilla global de variables de entorno
 └── .editorconfig          # Reglas de formateo universal
@@ -45,58 +46,42 @@ cdev-platform/
 
 ---
 
-## 🌐 Matriz de Aplicaciones y Servicios Backend
+## ⚡ Ejecución Simultánea en Desarrollo (One-Command Dev)
 
-| Módulo / Servicio | Ruta | Puerto | Tipo | Descripción |
-| :--- | :--- | :--- | :--- | :--- |
-| **Landing Page** | `apps/landing` | `3000` | Frontend | Portal comercial público y captación de leads |
-| **Client Dashboard** | `apps/client-dashboard` | `3001` | Frontend | Portal interactivo para clientes |
-| **Backoffice** | `apps/backoffice` | `3002` | Frontend | Panel de control interno y CRM operativo |
-| **Auth API** | `services/auth-api` | `4001` | Backend | Autenticación JWT, contraseñas bcrypt, RBAC (`admin`, `client`, `developer`) |
-| **Projects API** | `services/projects-api` | `4002` | Backend | CRUD de proyectos, hitos, entregables y progreso |
-| **Clients API** | `services/clients-api` | `4003` | Backend | CRM corporativo de empresas y contactos |
+¡Sí! El superproyecto está configurado con **`concurrently`** para iniciar todo el ecosistema con un solo comando desde la raíz del repositorio:
+
+### 1. Ejecutar Todo el Ecosistema a la Vez (Frontends + Backends)
+```bash
+npm run dev
+```
+> Esto iniciará simultáneamente los 3 microservicios y los 3 frontends con salidas etiquetadas por color en una sola consola.
+
+### 2. Comandos de Ejecución Granulares
+
+| Comando | Descripción | Servicios / Apps Iniciados |
+| :--- | :--- | :--- |
+| `npm run dev` | **Todo el Ecosistema** | `AUTH-API` (4001), `PROJECTS-API` (4002), `CLIENTS-API` (4003), `LANDING` (3000), `CLIENT-DASH` (3001), `BACKOFFICE` (3002) |
+| `npm run dev:services` | Solo Backend Layer | `AUTH-API` (4001), `PROJECTS-API` (4002), `CLIENTS-API` (4003) |
+| `npm run dev:apps` | Solo Frontend Layer | `LANDING` (3000), `CLIENT-DASH` (3001), `BACKOFFICE` (3002) |
+| `npm run dev:auth` | Individual | `services/auth-api` |
+| `npm run dev:projects` | Individual | `services/projects-api` |
+| `npm run dev:clients` | Individual | `services/clients-api` |
+| `npm run dev:landing` | Individual | `apps/landing` |
+| `npm run dev:client-dashboard` | Individual | `apps/client-dashboard` |
+| `npm run dev:backoffice` | Individual | `apps/backoffice` |
 
 ---
 
-## 🚀 Guía de Inicio Rápido
+## 🌐 Matriz de Puertos en Desarrollo
 
-### 1. Clonar la Plataforma con Submódulos
-
-```bash
-git clone --recurse-submodules https://github.com/cristianbarreiro/cdevstudio_platform.git cdev-platform
-cd cdev-platform
-```
-
-*(Si se clonó sin `--recurse-submodules`, ejecutar: `git submodule update --init --recursive`)*.
-
-### 2. Configurar Variables de Entorno
-
-Copiar la plantilla global `.env.example` para configurar los puertos y secretos JWT:
-
-```bash
-cp .env.example .env
-```
-
-### 3. Iniciar los Microservicios Backend
-
-Para ejecutar un microservicio en modo desarrollo con recarga automática:
-
-```bash
-# Auth API (Puerto 4001)
-cd services/auth-api
-npm install
-npm run dev
-
-# Projects API (Puerto 4002)
-cd services/projects-api
-npm install
-npm run dev
-
-# Clients API (Puerto 4003)
-cd services/clients-api
-npm install
-npm run dev
-```
+| Módulo / Servicio | Puerto Local | URL Base | Descripción |
+| :--- | :--- | :--- | :--- |
+| **Landing Page** | `3000` | `http://localhost:3000` | Portal comercial público |
+| **Client Dashboard** | `3001` | `http://localhost:3001` | Portal cliente SaaS |
+| **Backoffice** | `3002` | `http://localhost:3002` | Panel de administración interno |
+| **Auth API** | `4001` | `http://localhost:4001/api/v1` | Autenticación JWT, contraseñas bcrypt, RBAC |
+| **Projects API** | `4002` | `http://localhost:4002/api/v1` | CRUD de proyectos, hitos, entregables |
+| **Clients API** | `4003` | `http://localhost:4003/api/v1` | CRM corporativo de clientes |
 
 ---
 
