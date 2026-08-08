@@ -1,74 +1,64 @@
 # Especificación de Arquitectura de Plataforma (`docs/architecture.md`)
 
 > **CDev Studio Superproject Architecture**  
-> Diseño de monorrepo híbrido, capa de microservicios backend y estrategia de integración.
+> Diseño de monorrepo híbrido, navegación desacoplada y capa de microservicios backend.
 
 ---
 
 ## 1. Visión General de la Arquitectura
 
-`cdev-platform` implementa el patrón de **Monorrepo Híbrido con Capa de Servicios Desacoplada**:
+`cdev-platform` implementa una arquitectura SaaS basada en **Monorrepo Híbrido con Capa de Servicios Desacoplada y Navegación Externa Inter-Aplicaciones**:
 
 ```mermaid
 graph TD
-    Super[cdev-platform / Superproyecto] --> AppsDir[apps/]
-    Super --> ServicesDir[services/]
-    Super --> DocsDir[docs/]
-    Super --> ScriptsDir[scripts/]
+    subgraph "Capa Frontend (apps/)"
+        Landing[apps/landing :3000] -->|Navegación Externa via VITE_CLIENT_DASHBOARD_URL| ClientDash[apps/client-dashboard :3001]
+        Backoffice[apps/backoffice :3002]
+    end
 
-    AppsDir --> Landing[apps/landing]
-    AppsDir --> ClientDash[apps/client-dashboard]
-    AppsDir --> Backoffice[apps/backoffice]
+    subgraph "Capa Backend Services (services/)"
+        AuthAPI[services/auth-api :4001]
+        ProjectsAPI[services/projects-api :4002]
+        ClientsAPI[services/clients-api :4003]
+    end
 
-    ServicesDir --> AuthAPI[services/auth-api :4001]
-    ServicesDir --> ProjectsAPI[services/projects-api :4002]
-    ServicesDir --> ClientsAPI[services/clients-api :4003]
+    ClientDash -->|HTTP REST JWT| AuthAPI
+    ClientDash -->|HTTP REST JWT| ProjectsAPI
 
     Backoffice -->|HTTP REST JWT| AuthAPI
     Backoffice -->|HTTP REST JWT| ProjectsAPI
     Backoffice -->|HTTP REST JWT| ClientsAPI
-
-    ClientDash -->|HTTP REST JWT| AuthAPI
-    ClientDash -->|HTTP REST JWT| ProjectsAPI
 ```
 
 ---
 
-## 2. Límites y Capas de la Plataforma
+## 2. Flujo de Navegación e Integración Landing ↔ Dashboard
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        FRONTEND APPLICATIONS (apps/)                   │
-├───────────────────────┬────────────────────────┬───────────────────────┤
-│     apps/landing      │  apps/client-dashboard │    apps/backoffice    │
-│  (Portal Comercial)   │    (Portal Cliente)    │ (Gestión Operativa)   │
-└───────────┬───────────┴───────────┬────────────┴───────────┬───────────┘
-            │                       │                        │
-            ▼                       ▼                        ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                       BACKEND SERVICES LAYER (services/)               │
-├───────────────────────┬────────────────────────┬───────────────────────┤
-│   services/auth-api   │  services/projects-api │  services/clients-api │
-│     (Puerto 4001)     │     (Puerto 4002)      │     (Puerto 4003)     │
-│ • Autenticación JWT   │ • CRUD Proyectos       │ • CRM de Clientes     │
-│ • Permisos RBAC       │ • Entregables e Hitos  │ • Datos Corporativos  │
-│ • Usuarios & Roles    │ • Avance Porcentual    │ • Contactos Clave     │
-└───────────────────────┴────────────────────────┴───────────────────────┘
+┌────────────────────────────────────────────────────────┐
+│               CDev Landing (Público)                   │
+│               https://cdevstudio.com                   │
+│                                                        │
+│  [ Navbar ]                                            │
+│  • Inicio  • Servicios  • Proyectos                    │
+│  • [Portal Clientes] ───┐                              │
+└─────────────────────────┼──────────────────────────────┘
+                          │
+                          │ Redirección Desacoplada
+                          │ (VITE_CLIENT_DASHBOARD_URL)
+                          ▼
+┌────────────────────────────────────────────────────────┐
+│             CDev Client Dashboard (Privado)            │
+│             https://dashboard.cdevstudio.com           │
+│                                                        │
+│  [ Autenticación JWT / Proyectos Asignados ]           │
+└────────────────────────────────────────────────────────┘
 ```
 
----
-
-## 3. Matriz de Puertos y Servicios Backend
-
-| Servicio | Puerto | Descripción | Autenticación |
-| :--- | :--- | :--- | :--- |
-| **`auth-api`** | `4001` | Emisión JWT, comprobación de roles, login, refresh tokens | Pública / Bearer JWT |
-| **`projects-api`** | `4002` | Gestión de ciclo de vida de proyectos, hitos y entregables | Requiere Bearer JWT |
-| **`clients-api`** | `4003` | Gestión CRM de clientes, contactos y métricas corporativas | Requiere Bearer JWT (Admin) |
-
----
-
-## 4. Estrategia de Autenticación y RBAC
-
-- **Controlador Centralizado (`auth-api`)**: Emite tokens firmados con roles `admin`, `client` o `developer`.
-- **Inyección de Contexto**: Cada microservicio verifica el token JWT entrante en el header `Authorization: Bearer <token>` y filtra los recursos accesibles según el rol y el `clientId` del payload.
+### Reglas de Integración entre Frontends
+1. **Desacoplamiento Total**: Las aplicaciones no comparten componentes por importación relativa de archivos en tiempo de compilación.
+2. **Configuración por Entorno**: La URL del portal privado se define mediante `VITE_CLIENT_DASHBOARD_URL`:
+   - **Desarrollo**: `http://localhost:3001`
+   - **Staging**: `https://staging-dashboard.cdevstudio.com`
+   - **Producción**: `https://dashboard.cdevstudio.com`
+3. **Consistencia de Marca**: Misma paleta cromática (Dark mode Slate/Indigo/Cyan), tipografía sans-serif y tokens de diseño glassmorphism compartidos en `docs/design-system.md`.
