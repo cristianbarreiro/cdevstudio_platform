@@ -13,6 +13,7 @@
     "dev:landing": "npm --prefix apps/landing run dev",
     "dev:client-dashboard": "npm --prefix apps/client-dashboard run dev",
     "dev:backoffice": "npm --prefix apps/backoffice run dev",
+    "install:all": "concurrently \"npm --prefix services/auth-api install\" \"npm --prefix services/projects-api install\" \"npm --prefix services/clients-api install\" \"npm --prefix apps/landing install\" \"npm --prefix apps/client-dashboard install\" \"npm --prefix apps/backoffice install\"",
     "setup": "powershell -ExecutionPolicy Bypass -File ./scripts/setup.ps1",
     "sync": "powershell -ExecutionPolicy Bypass -File ./scripts/sync-submodules.ps1",
     "health": "powershell -ExecutionPolicy Bypass -File ./scripts/check-health.ps1"
