@@ -1,0 +1,135 @@
+-- ============================================================================
+-- CDev Studio — Snapshot del Esquema Completo
+-- ============================================================================
+-- Generado a partir de: database/migrations/001..008
+-- Última actualización: 2026-08-09
+--
+-- Este archivo es un SNAPSHOT de referencia del esquema actual de la BD.
+-- NO se usa para aplicar cambios. Para eso están las migraciones.
+-- Su propósito es servir como referencia rápida para desarrolladores e IAs.
+-- ============================================================================
+
+-- ── Extensiones ──────────────────────────────────────────────────────────────
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ── Esquemas ─────────────────────────────────────────────────────────────────
+
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS projects;
+CREATE SCHEMA IF NOT EXISTS clients;
+
+-- ── Tipos ENUM ───────────────────────────────────────────────────────────────
+
+CREATE TYPE auth.user_role AS ENUM ('admin', 'client', 'developer');
+CREATE TYPE clients.client_status AS ENUM ('active', 'lead', 'inactive');
+CREATE TYPE projects.project_status AS ENUM ('draft', 'in_progress', 'review', 'completed', 'archived');
+
+-- ── ESQUEMA: auth ────────────────────────────────────────────────────────────
+
+CREATE TABLE auth.users (
+  id             UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  email          VARCHAR(255)  NOT NULL,
+  password_hash  VARCHAR(255)  NOT NULL,
+  name           VARCHAR(255)  NOT NULL,
+  role           auth.user_role NOT NULL DEFAULT 'client',
+  client_id      UUID          NULL,
+  created_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_users_email UNIQUE (email)
+);
+
+CREATE INDEX idx_users_email ON auth.users (email);
+CREATE INDEX idx_users_role ON auth.users (role);
+CREATE INDEX idx_users_client_id ON auth.users (client_id) WHERE client_id IS NOT NULL;
+
+CREATE TABLE auth.refresh_tokens (
+  id          UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID          NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  token_hash  VARCHAR(512)  NOT NULL,
+  expires_at  TIMESTAMPTZ   NOT NULL,
+  revoked_at  TIMESTAMPTZ   NULL,
+  created_at  TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_refresh_tokens_user_id ON auth.refresh_tokens (user_id);
+CREATE INDEX idx_refresh_tokens_token_hash ON auth.refresh_tokens (token_hash);
+CREATE INDEX idx_refresh_tokens_active ON auth.refresh_tokens (user_id, expires_at)
+  WHERE revoked_at IS NULL;
+
+-- ── ESQUEMA: clients ─────────────────────────────────────────────────────────
+
+CREATE TABLE clients.companies (
+  id                     UUID                  PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_name           VARCHAR(255)          NOT NULL,
+  industry               VARCHAR(150)          NOT NULL,
+  tax_id                 VARCHAR(50)           NOT NULL,
+  contact_person         JSONB                 NOT NULL DEFAULT '{}',
+  status                 clients.client_status NOT NULL DEFAULT 'lead',
+  total_projects_count   INT                   NOT NULL DEFAULT 0,
+  active_projects_count  INT                   NOT NULL DEFAULT 0,
+  total_spent_usd        NUMERIC(14, 2)        NOT NULL DEFAULT 0.00,
+  created_at             TIMESTAMPTZ           NOT NULL DEFAULT NOW(),
+  updated_at             TIMESTAMPTZ           NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_companies_tax_id UNIQUE (tax_id)
+);
+
+CREATE INDEX idx_companies_status ON clients.companies (status);
+CREATE INDEX idx_companies_name ON clients.companies (company_name);
+
+-- ── ESQUEMA: projects ────────────────────────────────────────────────────────
+
+CREATE TABLE projects.projects (
+  id                    UUID                    PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id             UUID                    NOT NULL,
+  name                  VARCHAR(255)            NOT NULL,
+  description           TEXT                    NOT NULL DEFAULT '',
+  status                projects.project_status NOT NULL DEFAULT 'draft',
+  progress_percentage   INT                     NOT NULL DEFAULT 0,
+  budget_usd            NUMERIC(14, 2)          NOT NULL DEFAULT 0.00,
+  start_date            DATE                    NULL,
+  estimated_end_date    DATE                    NULL,
+  created_at            TIMESTAMPTZ             NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ             NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_progress_range CHECK (progress_percentage >= 0 AND progress_percentage <= 100),
+  CONSTRAINT chk_budget_positive CHECK (budget_usd >= 0),
+  CONSTRAINT chk_dates_order CHECK (estimated_end_date IS NULL OR start_date IS NULL OR estimated_end_date >= start_date)
+);
+
+CREATE INDEX idx_projects_client_id ON projects.projects (client_id);
+CREATE INDEX idx_projects_status ON projects.projects (status);
+CREATE INDEX idx_projects_client_status ON projects.projects (client_id, status);
+
+CREATE TABLE projects.milestones (
+  id          UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id  UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  title       VARCHAR(255)  NOT NULL,
+  due_date    DATE          NULL,
+  completed   BOOLEAN       NOT NULL DEFAULT false,
+  created_at  TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_milestones_project_id ON projects.milestones (project_id);
+
+CREATE TABLE projects.deliverables (
+  id            UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id    UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  title         VARCHAR(255)  NOT NULL,
+  description   TEXT          NOT NULL DEFAULT '',
+  file_url      TEXT          NULL,
+  submitted_at  TIMESTAMPTZ   NULL,
+  created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_deliverables_project_id ON projects.deliverables (project_id);
+
+CREATE TABLE projects.project_notes (
+  id          UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id  UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  author      VARCHAR(255)  NOT NULL,
+  content     TEXT          NOT NULL,
+  created_at  TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_project_notes_project_id ON projects.project_notes (project_id);
+CREATE INDEX idx_project_notes_created_at ON projects.project_notes (project_id, created_at DESC);

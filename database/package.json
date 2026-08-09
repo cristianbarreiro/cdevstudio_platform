@@ -1,0 +1,29 @@
+{
+  "name": "@cdevstudio/database",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Capa de persistencia PostgreSQL — migraciones, seeds y pool de conexión para CDev Studio.",
+  "scripts": {
+    "migrate:up": "node-pg-migrate up --migrations-dir ./migrations --migration-file-language sql",
+    "migrate:down": "node-pg-migrate down --migrations-dir ./migrations --migration-file-language sql",
+    "migrate:redo": "node-pg-migrate redo --migrations-dir ./migrations --migration-file-language sql",
+    "migrate:create": "node-pg-migrate create --migrations-dir ./migrations --migration-file-language sql",
+    "seed": "node --import tsx/esm scripts/run-seeds.ts",
+    "schema:dump": "pg_dump --schema-only --no-owner --no-privileges $DATABASE_URL > schema/current-schema.sql",
+    "db:setup": "npm run migrate:up && npm run seed",
+    "db:reset": "npm run migrate:down -- --count 999 && npm run db:setup",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/pg": "^8.11.11",
+    "node-pg-migrate": "^7.9.1",
+    "tsx": "^4.19.3",
+    "typescript": "~5.8.2"
+  }
+}

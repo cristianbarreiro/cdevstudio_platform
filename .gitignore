@@ -75,3 +75,11 @@ coverage/
 playwright-report/
 test-results/
 .jest/
+
+# ------------------------------------------
+# 7. Base de Datos PostgreSQL
+# ------------------------------------------
+*.sql.bak
+*.dump
+*.pgdata
+pgdata/

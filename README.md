@@ -7,10 +7,11 @@
 
 ## 📌 Visión General del Ecosistema
 
-**CDev Studio** es una plataforma tecnológica escalable estructurada en dos capas principales:
+**CDev Studio** es una plataforma tecnológica escalable estructurada en tres capas principales:
 
 1. **Aplicaciones Front-end (`apps/`)**: Tres aplicaciones independientes gestionadas mediante **Git Submodules**.
 2. **Servicios Backend (`services/`)**: Tres microservicios independientes construidos con **TypeScript + Express**, validados con **Zod** y protegidos con **JWT / RBAC**.
+3. **Base de Datos (`database/`)**: Capa de persistencia **PostgreSQL** con migraciones SQL versionadas, seeds idempotentes y pool de conexión compartido.
 
 ```
 cdev-platform/
@@ -23,6 +24,14 @@ cdev-platform/
 │   ├── auth-api/          # Microservicio de Autenticación, JWT & RBAC (:4001)
 │   ├── projects-api/      # Microservicio de Proyectos, Entregables e Hitos (:4002)
 │   └── clients-api/       # Microservicio CRM de Empresas Clientes (:4003)
+│
+├── database/              # Capa de Persistencia PostgreSQL
+│   ├── migrations/        # Migraciones SQL versionadas (001..008)
+│   ├── seeds/             # Datos iniciales idempotentes de desarrollo
+│   ├── schema/            # Snapshot declarativo del esquema actual
+│   ├── scripts/           # Utilidades (runner de seeds)
+│   ├── connection.ts      # Pool de conexión pg.Pool compartido
+│   └── package.json       # Dependencias: pg, node-pg-migrate
 │
 ├── docs/                  # Documentación Técnica & Fuente de Verdad del Sistema
 │   ├── ai-context.md      # Contexto Maestro para LLMs (Gemini, Antigravity, Copilot, Cursor)
@@ -70,6 +79,16 @@ npm run dev
 | `npm run dev:client-dashboard` | Individual | `apps/client-dashboard` |
 | `npm run dev:backoffice` | Individual | `apps/backoffice` |
 
+### 3. Comandos de Base de Datos
+
+| Comando | Descripción |
+| :--- | :--- |
+| `npm run db:setup` | Ejecuta migraciones + seeds (inicio completo) |
+| `npm run db:migrate` | Ejecuta las migraciones SQL pendientes |
+| `npm run db:migrate:down` | Revierte la última migración |
+| `npm run db:seed` | Carga datos iniciales de desarrollo |
+| `npm run db:reset` | Destruye y recrea la BD desde cero |
+
 ---
 
 ## 🌐 Matriz de Puertos en Desarrollo
@@ -82,6 +101,7 @@ npm run dev
 | **Auth API** | `4001` | `http://localhost:4001/api/v1` | Autenticación JWT, contraseñas bcrypt, RBAC |
 | **Projects API** | `4002` | `http://localhost:4002/api/v1` | CRUD de proyectos, hitos, entregables |
 | **Clients API** | `4003` | `http://localhost:4003/api/v1` | CRM corporativo de clientes |
+| **PostgreSQL** | `5432` | `postgresql://localhost:5432/cdevstudio` | Base de datos relacional centralizada |
 
 ---
 
@@ -108,6 +128,31 @@ npm run dev
    git commit -m "chore(landing): actualizar puntero de submódulo"
    git push origin main
    ```
+
+---
+
+## 🗄️ Capa de Base de Datos (`database/`)
+
+La plataforma utiliza **PostgreSQL** como motor de base de datos relacional, con 3 esquemas aislados por dominio:
+
+| Esquema | Servicio | Tablas |
+| :--- | :--- | :--- |
+| `auth` | `auth-api` | `users`, `refresh_tokens` |
+| `clients` | `clients-api` | `companies` |
+| `projects` | `projects-api` | `projects`, `milestones`, `deliverables`, `project_notes` |
+
+### Setup Inicial de la Base de Datos
+
+```bash
+# 1. Asegurarse de tener PostgreSQL corriendo en localhost:5432
+# 2. Instalar dependencias del módulo database
+npm --prefix database install
+
+# 3. Ejecutar migraciones + seeds
+npm run db:setup
+```
+
+Para más detalles, consultar [`database/README.md`](file:///c:/Users/crist/Documents/GitHub/cdevstudio_platform/database/README.md).
 
 ---
 
