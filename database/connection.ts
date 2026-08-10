@@ -12,8 +12,14 @@
 
 import dotenv from 'dotenv';
 import pg from 'pg';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 
-dotenv.config({ path: new URL('./.env', import.meta.url).pathname });
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+// Load database-specific .env, then fallback to root .env (already loaded by services)
+dotenv.config({ path: join(__dirname, '.env') });
 
 // ─── Pool Configuration ─────────────────────────────────────────────────────
 

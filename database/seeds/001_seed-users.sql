@@ -11,7 +11,7 @@ VALUES
   (
     'a0000000-0000-0000-0000-000000000001',
     'admin@cdevstudio.com',
-    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+    '$2b$10$zwfpzszPCxrWnOchjqoJy.5LaluHKB3dwOn4KARWRZ4.f4JBRGgle',
     'Admin CDev',
     'admin',
     NULL,
@@ -21,7 +21,7 @@ VALUES
   (
     'a0000000-0000-0000-0000-000000000002',
     'dev@cdevstudio.com',
-    '$2a$10$YWVhMGIzNjg5YjJjYTk5OeGzQ3c5eHR5amlNT0FXZjdXQjdkVnhh',
+    '$2b$10$XFYMU325psEXHjAX2DFF1Oc.FWMs06PeYsp30cHXvGrL1VGqrq2d6',
     'Senior Developer',
     'developer',
     NULL,
@@ -31,7 +31,7 @@ VALUES
   (
     'a0000000-0000-0000-0000-000000000003',
     'client@acme.com',
-    '$2a$10$c2FsdHNhbHRzYWx0c2FsdO0e2FqYUk1WXVOMmFhY3RjSnhKb0ZS',
+    '$2b$10$kXUVIpEV.fXSxi7dqtZS6u3QRc/.rpQVnWe88JtZJf8JuEG350tEW',
     'Acme Corporation',
     'client',
     'b0000000-0000-0000-0000-000000000001',

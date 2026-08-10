@@ -9,4 +9,7 @@ export const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
   refreshExpiresIn: process.env.REFRESH_EXPIRES_IN || '7d',
   corsOrigin: process.env.CORS_ORIGIN || '*',
+  adminEmail: process.env.ADMIN_EMAIL || 'admin@cdevstudio.com',
+  adminPassword: process.env.ADMIN_PASSWORD || 'admin123',
+  adminName: process.env.ADMIN_NAME || 'Admin CDev',
 };

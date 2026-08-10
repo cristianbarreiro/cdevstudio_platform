@@ -9,6 +9,8 @@ const registerSchema = z.object({
   name: z.string().min(2),
   role: z.enum(['admin', 'client', 'developer']).optional(),
   clientId: z.string().optional(),
+  company: z.string().optional(),
+  contactRole: z.string().optional(),
 });
 
 const loginSchema = z.object({
@@ -29,7 +31,9 @@ export class AuthController {
         parsed.password,
         parsed.name,
         parsed.role,
-        parsed.clientId
+        parsed.clientId,
+        parsed.company,
+        parsed.contactRole
       );
       res.status(201).json(result);
     } catch (error: any) {
@@ -78,7 +82,7 @@ export class AuthController {
       return;
     }
 
-    const user = AuthService.getUserById(req.user.id);
+    const user = await AuthService.getUserById(req.user.id);
     if (!user) {
       res.status(404).json({ title: 'Usuario no encontrado', status: 404 });
       return;
@@ -88,7 +92,7 @@ export class AuthController {
   }
 
   static async listUsers(_req: AuthenticatedRequest, res: Response): Promise<void> {
-    const users = AuthService.getAllUsers();
+    const users = await AuthService.getAllUsers();
     res.status(200).json({ users });
   }
 
@@ -96,7 +100,7 @@ export class AuthController {
     try {
       const { id } = req.params;
       const { role } = req.body;
-      const updated = AuthService.updateUserRole(id, role);
+      const updated = await AuthService.updateUserRole(id, role);
       res.status(200).json({ user: updated });
     } catch (error: any) {
       res.status(400).json({ title: 'Error al actualizar rol', detail: error.message });

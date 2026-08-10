@@ -8,6 +8,7 @@ export const projectsRouter = Router();
 projectsRouter.use(authenticateJWT);
 
 projectsRouter.get('/', ProjectsController.listProjects);
+projectsRouter.get('/dashboard/kpis', ProjectsController.getDashboardKPIs);
 projectsRouter.get('/:id', ProjectsController.getProjectById);
 projectsRouter.post('/', ProjectsController.createProject);
 projectsRouter.put('/:id', ProjectsController.updateProject);

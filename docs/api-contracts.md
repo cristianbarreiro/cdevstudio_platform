@@ -22,6 +22,7 @@
 | Método | Endpoint | Permiso | Descripción |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/projects` | Autenticado | Listar proyectos (filtrados automáticamente por cliente si el rol es `client`) |
+| `GET` | `/projects/dashboard/kpis` | Autenticado | Cálculo en tiempo real de KPIs, inversión, velocidad y asignación de recursos |
 | `GET` | `/projects/:id` | Autenticado | Detalle de proyecto por ID |
 | `POST` | `/projects` | `admin` / `dev` | Crear nuevo proyecto |
 | `PUT` | `/projects/:id` | `admin` / `dev` | Actualizar estado, progreso o presupuesto |

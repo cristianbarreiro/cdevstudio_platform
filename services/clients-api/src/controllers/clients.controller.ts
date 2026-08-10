@@ -16,57 +16,65 @@ const createClientSchema = z.object({
 });
 
 export class ClientsController {
-  static listClients(req: AuthenticatedRequest, res: Response): void {
+  static async listClients(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
       res.status(401).json({ title: 'No autenticado', status: 401 });
       return;
     }
 
-    const clients = ClientsService.getAllClients(req.user);
-    res.status(200).json({ clients });
+    try {
+      const clients = await ClientsService.getAllClients(req.user);
+      res.status(200).json({ clients });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al obtener clientes', detail: error.message });
+    }
   }
 
-  static getClientById(req: AuthenticatedRequest, res: Response): void {
+  static async getClientById(req: AuthenticatedRequest, res: Response): Promise<void> {
     if (!req.user) {
       res.status(401).json({ title: 'No autenticado', status: 401 });
       return;
     }
 
-    const { id } = req.params;
-    const client = ClientsService.getClientById(id, req.user);
+    try {
+      const { id } = req.params;
+      const client = await ClientsService.getClientById(id, req.user);
 
-    if (!client) {
-      res.status(404).json({ title: 'Cliente no encontrado', status: 404 });
-      return;
+      if (!client) {
+        res.status(404).json({ title: 'Cliente no encontrado', status: 404 });
+        return;
+      }
+
+      res.status(200).json({ client });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al obtener cliente', detail: error.message });
     }
-
-    res.status(200).json({ client });
   }
 
-  static createClient(req: AuthenticatedRequest, res: Response): void {
+  static async createClient(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const parsed = createClientSchema.parse(req.body);
-      const newClient = ClientsService.createClient(parsed);
+      const newClient = await ClientsService.createClient(parsed);
       res.status(201).json({ client: newClient });
     } catch (error: any) {
       res.status(400).json({ title: 'Datos de cliente inválidos', detail: error.message });
     }
   }
 
-  static updateClient(req: AuthenticatedRequest, res: Response): void {
+  static async updateClient(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const updated = ClientsService.updateClient(id, req.body);
+      const updated = await ClientsService.updateClient(id, req.body);
       res.status(200).json({ client: updated });
     } catch (error: any) {
       res.status(400).json({ title: 'Error al actualizar cliente', detail: error.message });
     }
   }
 
-  static deleteClient(req: AuthenticatedRequest, res: Response): void {
+  static async deleteClient(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      ClientsService.deleteClient(id);
+      await ClientsService.deleteClient(id);
       res.status(204).send();
     } catch (error: any) {
       res.status(404).json({ title: 'Error al eliminar cliente', detail: error.message });
