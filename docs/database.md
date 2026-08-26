@@ -344,7 +344,8 @@ database/migrations/
 ├── 010_projects-members-table.sql  # projects.project_members
 ├── 011_projects-chat-messages-table.sql # projects.chat_messages
 ├── 012_projects-notifications-table.sql # projects.notifications
-└── 013_create-admin-singleton-table.sql # auth.administrators (Singleton)
+├── 013_create-admin-singleton-table.sql # auth.administrators (Singleton)
+└── 014_create-communication-chat-system.sql # communication (conversations, participants, messages)
 ```
 
 ### Comandos

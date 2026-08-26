@@ -23,7 +23,22 @@ projectsRouter.post('/:id/deliverables', ProjectsController.addDeliverable);
 projectsRouter.get('/requests', ProjectsController.listRequests);
 projectsRouter.post('/requests', ProjectsController.createRequest);
 
-// Chat / Mensajería
+// ── Conversaciones del Proyecto & Mensajería Real ───────────────────────────
+projectsRouter.get('/admin/conversations', ProjectsController.listAdminConversations);
+projectsRouter.get('/admin/conversations/unread-count', ProjectsController.getAdminUnreadCount);
+projectsRouter.post('/conversations/:id/read', ProjectsController.markConversationRead);
+
+projectsRouter.get('/conversations/:id/messages', ProjectsController.listConversationMessages);
+projectsRouter.post('/conversations/:id/messages', ProjectsController.sendConversationMessage);
+projectsRouter.get('/conversations/:id/participants', ProjectsController.listConversationParticipants);
+projectsRouter.get('/conversations/:id/eligible-participants', ProjectsController.listEligibleParticipants);
+projectsRouter.post('/conversations/:id/participants', ProjectsController.addConversationParticipant);
+projectsRouter.delete('/conversations/:id/participants/:participantId', ProjectsController.removeConversationParticipant);
+
+// Conversación por proyecto (GET /api/v1/projects/:projectId/conversation)
+projectsRouter.get('/:projectId/conversation', ProjectsController.getProjectConversation);
+
+// Legacy Chat (compatibilidad)
 projectsRouter.get('/chat/messages', ProjectsController.listChatMessages);
 projectsRouter.post('/chat/messages', ProjectsController.sendChatMessage);
 

@@ -18,6 +18,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS projects;
 CREATE SCHEMA IF NOT EXISTS clients;
+CREATE SCHEMA IF NOT EXISTS communication;
 
 -- ── Tipos ENUM ───────────────────────────────────────────────────────────────
 
@@ -213,4 +214,56 @@ CREATE TABLE projects.notifications (
 CREATE INDEX idx_notifications_client_id ON projects.notifications (client_id);
 CREATE INDEX idx_notifications_client_read ON projects.notifications (client_id, read);
 CREATE INDEX idx_notifications_created_at ON projects.notifications (client_id, created_at DESC);
+
+-- ── ESQUEMA: communication ───────────────────────────────────────────────────
+
+CREATE TABLE communication.conversations (
+  id          UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id  UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  title       VARCHAR(255)  NULL,
+  created_at  TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_conversations_project UNIQUE (project_id)
+);
+
+CREATE INDEX idx_conversations_project_id ON communication.conversations (project_id);
+
+CREATE TABLE communication.conversation_participants (
+  id                UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id   UUID          NOT NULL REFERENCES communication.conversations(id) ON DELETE CASCADE,
+  participant_type  VARCHAR(20)   NOT NULL CHECK (participant_type IN ('admin', 'user')),
+  admin_id          UUID          NULL REFERENCES auth.administrators(id) ON DELETE RESTRICT,
+  user_id           UUID          NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  joined_at         TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  last_read_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_participant_reference CHECK (
+    (participant_type = 'admin' AND admin_id IS NOT NULL AND user_id IS NULL) OR
+    (participant_type = 'user' AND user_id IS NOT NULL AND admin_id IS NULL)
+  ),
+  CONSTRAINT uq_conversation_user_participant UNIQUE (conversation_id, user_id),
+  CONSTRAINT uq_conversation_admin_participant UNIQUE (conversation_id, admin_id)
+);
+
+CREATE INDEX idx_conversation_participants_conv ON communication.conversation_participants (conversation_id);
+CREATE INDEX idx_conversation_participants_user ON communication.conversation_participants (user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX idx_conversation_participants_admin ON communication.conversation_participants (admin_id) WHERE admin_id IS NOT NULL;
+
+CREATE TABLE communication.messages (
+  id               UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id  UUID          NOT NULL REFERENCES communication.conversations(id) ON DELETE CASCADE,
+  sender_type      VARCHAR(20)   NOT NULL CHECK (sender_type IN ('admin', 'user')),
+  admin_id         UUID          NULL REFERENCES auth.administrators(id) ON DELETE SET NULL,
+  user_id          UUID          NULL REFERENCES auth.users(id) ON DELETE SET NULL,
+  content          TEXT          NOT NULL CHECK (length(trim(content)) > 0),
+  created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  edited_at        TIMESTAMPTZ   NULL,
+  deleted_at       TIMESTAMPTZ   NULL,
+  CONSTRAINT chk_message_sender CHECK (
+    (sender_type = 'admin' AND admin_id IS NOT NULL AND user_id IS NULL) OR
+    (sender_type = 'user' AND user_id IS NOT NULL AND admin_id IS NULL)
+  )
+);
+
+CREATE INDEX idx_messages_conversation_created ON communication.messages (conversation_id, created_at ASC);
+CREATE INDEX idx_messages_conversation_id ON communication.messages (conversation_id, id);
 

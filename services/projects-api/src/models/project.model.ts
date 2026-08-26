@@ -52,17 +52,6 @@ export interface ProjectRequest {
   updatedAt: string;
 }
 
-export interface ChatMessage {
-  id: string;
-  clientId: string;
-  userId?: string;
-  senderName: string;
-  senderRole: string;
-  senderAvatar?: string;
-  messageText: string;
-  createdAt: string;
-}
-
 export interface ClientNotification {
   id: string;
   clientId: string;
@@ -95,3 +84,60 @@ export interface Project {
   updatedAt: string;
 }
 
+// ── Sistema de Conversaciones y Mensajería Real ──────────────────────────────
+
+export interface ConversationParticipant {
+  id: string;
+  conversationId: string;
+  participantType: 'admin' | 'user';
+  adminId?: string;
+  userId?: string;
+  name: string;
+  email: string;
+  role: 'admin' | 'client' | 'developer';
+  companyName?: string;
+  avatar?: string;
+  initials: string;
+  joinedAt: string;
+  lastReadAt: string;
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  senderType: 'admin' | 'user';
+  adminId?: string;
+  userId?: string;
+  senderName: string;
+  senderRole: 'admin' | 'client' | 'developer';
+  senderEmail: string;
+  senderAvatar?: string;
+  senderInitials: string;
+  content: string;
+  createdAt: string;
+  editedAt?: string;
+  deletedAt?: string;
+}
+
+export interface Conversation {
+  id: string;
+  projectId: string;
+  projectName?: string;
+  title?: string;
+  createdAt: string;
+  updatedAt: string;
+  participants?: ConversationParticipant[];
+  lastMessage?: Message;
+}
+
+// Legacy type for backward compatibility
+export interface ChatMessage {
+  id: string;
+  clientId: string;
+  userId?: string;
+  senderName: string;
+  senderRole: string;
+  senderAvatar?: string;
+  messageText: string;
+  createdAt: string;
+}
