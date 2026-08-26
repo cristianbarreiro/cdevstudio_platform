@@ -21,13 +21,23 @@
 
 | Método | Endpoint | Permiso | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/projects` | Autenticado | Listar proyectos (filtrados automáticamente por cliente si el rol es `client`) |
-| `GET` | `/projects/dashboard/kpis` | Autenticado | Cálculo en tiempo real de KPIs, inversión, velocidad y asignación de recursos |
+| `GET` | `/projects` | Autenticado | Listar proyectos (filtrados automáticamente por tenant si el rol es `client`) |
+| `POST` | `/projects` | Autenticado | Crear nuevo proyecto |
+| `GET` | `/projects/dashboard/kpis` | Autenticado | Cálculo en tiempo real de KPIs, inversión, velocidad y asignación desde PostgreSQL |
+| `GET` | `/projects/portfolio/analytics` | Autenticado | Resumen de conteos por estado, hitos críticos y miembros de equipo |
+| `GET` | `/projects/live-updates` | Autenticado | Feed cronológico de actividad y entregables en proyectos del cliente |
+| `GET` | `/projects/deliverables` | Autenticado | Listar entregables asociados a los proyectos del cliente |
+| `POST` | `/projects/:id/deliverables` | Autenticado | Adjuntar un nuevo entregable a un proyecto específico |
+| `GET` | `/projects/requests` | Autenticado | Listar solicitudes de proyectos enviadas |
+| `POST` | `/projects/requests` | Autenticado | Registrar una nueva solicitud de proyecto desde el portal |
+| `GET` | `/projects/chat/messages` | Autenticado | Historial de mensajes del canal de comunicación del portal cliente |
+| `POST` | `/projects/chat/messages` | Autenticado | Enviar nuevo mensaje de chat |
+| `GET` | `/projects/notifications` | Autenticado | Listar notificaciones del cliente |
+| `PUT` | `/projects/notifications/read-all` | Autenticado | Marcar todas las notificaciones como leídas |
+| `PUT` | `/projects/notifications/:id/read` | Autenticado | Marcar notificación específica como leída |
 | `GET` | `/projects/:id` | Autenticado | Detalle de proyecto por ID |
-| `POST` | `/projects` | `admin` / `dev` | Crear nuevo proyecto |
 | `PUT` | `/projects/:id` | `admin` / `dev` | Actualizar estado, progreso o presupuesto |
 | `DELETE` | `/projects/:id` | `admin` | Eliminar proyecto |
-| `POST` | `/projects/:id/deliverables` | `admin` / `dev` | Adjuntar un nuevo entregable al proyecto |
 
 ---
 

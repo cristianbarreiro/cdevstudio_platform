@@ -1,4 +1,14 @@
-import { Project, ProjectStatus, Milestone, Deliverable, ProjectNote } from '../models/project.model.js';
+import {
+  Project,
+  ProjectStatus,
+  Milestone,
+  Deliverable,
+  ProjectNote,
+  ProjectMember,
+  ProjectRequest,
+  ChatMessage,
+  ClientNotification,
+} from '../models/project.model.js';
 import { UserPayload } from '../middlewares/auth.js';
 import { query } from '../../../../database/connection.js';
 
@@ -35,21 +45,31 @@ export class ProjectsService {
     return await ProjectsService.populateProject(row);
   }
 
-  static async createProject(data: {
-    name: string;
-    description: string;
-    clientId: string;
-    budgetUsd: number;
-    startDate: string;
-    estimatedEndDate: string;
-  }): Promise<Project> {
+  static async createProject(
+    data: {
+      name: string;
+      description: string;
+      clientId?: string;
+      budgetUsd: number;
+      startDate: string;
+      estimatedEndDate: string;
+      members?: Array<{ name: string; role: string; avatar?: string; isOnline?: boolean }>;
+    },
+    user: UserPayload
+  ): Promise<Project> {
+    const effectiveClientId = user.role === 'client' ? user.clientId : (data.clientId || user.clientId);
+
+    if (!effectiveClientId) {
+      throw new Error('No se especificó un client_id válido.');
+    }
+
     const result = await query(
       `INSERT INTO projects.projects 
        (client_id, name, description, status, progress_percentage, budget_usd, start_date, estimated_end_date)
        VALUES ($1, $2, $3, 'draft', 0, $4, $5, $6)
        RETURNING *`,
       [
-        data.clientId,
+        effectiveClientId,
         data.name,
         data.description || '',
         data.budgetUsd,
@@ -58,13 +78,35 @@ export class ProjectsService {
       ]
     );
 
-    return await ProjectsService.populateProject(result.rows[0]);
+    const newProjectRow = result.rows[0];
+
+    // Si se enviaron miembros iniciales, insertarlos
+    if (data.members && Array.isArray(data.members) && data.members.length > 0) {
+      for (const m of data.members) {
+        await query(
+          `INSERT INTO projects.project_members (project_id, name, role, avatar, is_online, active_tasks)
+           VALUES ($1, $2, $3, $4, $5, 0)`,
+          [newProjectRow.id, m.name, m.role || 'Developer', m.avatar || null, m.isOnline ?? true]
+        );
+      }
+    }
+
+    return await ProjectsService.populateProject(newProjectRow);
   }
 
   static async updateProject(
     id: string,
-    updates: Partial<Pick<Project, 'name' | 'description' | 'status' | 'progressPercentage' | 'budgetUsd'>>
+    updates: Partial<Pick<Project, 'name' | 'description' | 'status' | 'progressPercentage' | 'budgetUsd'>>,
+    user: UserPayload
   ): Promise<Project> {
+    const existing = await query('SELECT * FROM projects.projects WHERE id = $1', [id]);
+    if (existing.rows.length === 0) {
+      throw new Error('Proyecto no encontrado.');
+    }
+    if (user.role === 'client' && existing.rows[0].client_id !== user.clientId) {
+      throw new Error('No autorizado para modificar este proyecto.');
+    }
+
     const setClauses: string[] = [];
     const values: unknown[] = [];
     let paramIdx = 1;
@@ -102,27 +144,32 @@ export class ProjectsService {
       values
     );
 
-    if (result.rows.length === 0) {
-      throw new Error('Proyecto no encontrado.');
-    }
-
     return await ProjectsService.populateProject(result.rows[0]);
   }
 
-  static async deleteProject(id: string): Promise<void> {
-    const result = await query('DELETE FROM projects.projects WHERE id = $1', [id]);
-    if (result.rowCount === 0) {
+  static async deleteProject(id: string, user: UserPayload): Promise<void> {
+    const existing = await query('SELECT * FROM projects.projects WHERE id = $1', [id]);
+    if (existing.rows.length === 0) {
       throw new Error('Proyecto no encontrado.');
     }
+    if (user.role === 'client' && existing.rows[0].client_id !== user.clientId) {
+      throw new Error('No autorizado para eliminar este proyecto.');
+    }
+
+    await query('DELETE FROM projects.projects WHERE id = $1', [id]);
   }
 
   static async addDeliverable(
     projectId: string,
-    deliverable: { title: string; description: string; fileUrl?: string }
+    deliverable: { title: string; description: string; fileUrl?: string },
+    user: UserPayload
   ): Promise<Deliverable> {
-    const projectRes = await query('SELECT id FROM projects.projects WHERE id = $1', [projectId]);
+    const projectRes = await query('SELECT id, client_id, name FROM projects.projects WHERE id = $1', [projectId]);
     if (projectRes.rows.length === 0) {
       throw new Error('Proyecto no encontrado.');
+    }
+    if (user.role === 'client' && projectRes.rows[0].client_id !== user.clientId) {
+      throw new Error('No autorizado para agregar entregables a este proyecto.');
     }
 
     const result = await query(
@@ -137,6 +184,8 @@ export class ProjectsService {
     const row = result.rows[0];
     return {
       id: row.id,
+      projectId: row.project_id,
+      projectName: projectRes.rows[0].name,
       title: row.title,
       description: row.description,
       fileUrl: row.file_url || undefined,
@@ -144,13 +193,42 @@ export class ProjectsService {
     };
   }
 
+  static async getClientDeliverables(user: UserPayload): Promise<Deliverable[]> {
+    let clientWhere = '';
+    const params: any[] = [];
+    if (user.role === 'client') {
+      clientWhere = 'WHERE p.client_id = $1';
+      params.push(user.clientId);
+    }
+
+    const result = await query(
+      `SELECT d.id, d.project_id, d.title, d.description, d.file_url, d.submitted_at, d.created_at, p.name as project_name
+       FROM projects.deliverables d
+       JOIN projects.projects p ON d.project_id = p.id
+       ${clientWhere}
+       ORDER BY d.created_at DESC`,
+      params
+    );
+
+    return result.rows.map((row) => ({
+      id: row.id,
+      projectId: row.project_id,
+      projectName: row.project_name,
+      title: row.title,
+      description: row.description,
+      fileUrl: row.file_url || undefined,
+      submittedAt: String(row.submitted_at || row.created_at),
+    }));
+  }
+
   private static async populateProject(row: any): Promise<Project> {
     const projectId = row.id;
 
-    const [milestonesRes, deliverablesRes, notesRes] = await Promise.all([
+    const [milestonesRes, deliverablesRes, notesRes, membersRes] = await Promise.all([
       query('SELECT * FROM projects.milestones WHERE project_id = $1 ORDER BY due_date ASC', [projectId]),
       query('SELECT * FROM projects.deliverables WHERE project_id = $1 ORDER BY created_at DESC', [projectId]),
       query('SELECT * FROM projects.project_notes WHERE project_id = $1 ORDER BY created_at DESC', [projectId]),
+      query('SELECT * FROM projects.project_members WHERE project_id = $1 ORDER BY created_at ASC', [projectId]),
     ]);
 
     const milestones: Milestone[] = milestonesRes.rows.map((m) => ({
@@ -162,6 +240,7 @@ export class ProjectsService {
 
     const deliverables: Deliverable[] = deliverablesRes.rows.map((d) => ({
       id: d.id,
+      projectId: d.project_id,
       title: d.title,
       description: d.description,
       fileUrl: d.file_url || undefined,
@@ -173,6 +252,18 @@ export class ProjectsService {
       author: n.author,
       content: n.content,
       createdAt: String(n.created_at),
+    }));
+
+    const members: ProjectMember[] = membersRes.rows.map((mb) => ({
+      id: mb.id,
+      projectId: mb.project_id,
+      userId: mb.user_id || undefined,
+      name: mb.name,
+      role: mb.role,
+      avatar: mb.avatar || undefined,
+      isOnline: Boolean(mb.is_online),
+      activeTasks: Number(mb.active_tasks || 0),
+      createdAt: String(mb.created_at),
     }));
 
     return {
@@ -188,6 +279,7 @@ export class ProjectsService {
       milestones,
       deliverables,
       notes,
+      members,
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
     };
@@ -258,17 +350,10 @@ export class ProjectsService {
     );
 
     const velocityData = velocityRes.rows.map((v) => ({
-      sprint: v.month || 'Sprint Actual',
+      sprint: v.month || 'Sprint',
       velocity: parseInt(v.completed, 10) * 10 + 20,
       capacity: 40,
     }));
-
-    const finalVelocityData = velocityData.length > 0 ? velocityData : [
-      { sprint: 'May', velocity: 28, capacity: 35 },
-      { sprint: 'Jun', velocity: 34, capacity: 35 },
-      { sprint: 'Jul', velocity: 42, capacity: 45 },
-      { sprint: 'Ago', velocity: 38, capacity: 45 },
-    ];
 
     const activityRes = await query(
       `SELECT 
@@ -290,6 +375,19 @@ export class ProjectsService {
       dotColor: idx % 3 === 0 ? 'blue' : idx % 3 === 1 ? 'cyan' : 'purple',
     }));
 
+    // Active projects list for dashboard
+    const activeProjectsRes = await query(
+      `SELECT * FROM projects.projects 
+       ${clientWhere ? 'WHERE client_id = $1 AND status IN (\'in_progress\', \'review\')' : 'WHERE status IN (\'in_progress\', \'review\')'}
+       ORDER BY updated_at DESC LIMIT 5`,
+      params
+    );
+
+    const activeProjects: Project[] = [];
+    for (const row of activeProjectsRes.rows) {
+      activeProjects.push(await ProjectsService.populateProject(row));
+    }
+
     return {
       activeInitiatives: {
         count: activeCount,
@@ -299,23 +397,353 @@ export class ProjectsService {
       totalTechInvestment: {
         amount: totalInvestment,
         currency: 'USD',
-        change: '+12.4%',
+        change: '+0.0%',
       },
       sprintTasksResolved: {
         completed: completedTasks,
         total: totalTasks,
         percentage: tasksPercentage,
       },
-      velocityData: finalVelocityData,
-      resourceAllocation: resourceAllocation.length > 0 ? resourceAllocation : [
-        { name: 'Desarrollo Front-end', value: 45, percentage: 45, color: '#6366f1' },
-        { name: 'Arquitectura Backend', value: 30, percentage: 30, color: '#0ea5e9' },
-        { name: 'Diseño UX/UI', value: 25, percentage: 25, color: '#8b5cf6' },
-      ],
-      recentActivity: recentActivity.length > 0 ? recentActivity : [
-        { id: 'act-1', title: 'Figma Design System entregado', timeAgo: 'Hace 2h', dotColor: 'blue' },
-        { id: 'act-2', title: 'Sprint 2 completado exitosamente', timeAgo: 'Hace 1d', dotColor: 'cyan' },
-      ],
+      velocityData, // Retorna [] si no hay entregables (Empty State real)
+      resourceAllocation, // Retorna [] si no hay proyectos (Empty State real)
+      recentActivity, // Retorna [] si no hay actividad (Empty State real)
+      activeProjects,
     };
+  }
+
+  static async getPortfolioAnalytics(user: UserPayload) {
+    let clientWhere = '';
+    const params: any[] = [];
+    if (user.role === 'client') {
+      clientWhere = 'WHERE client_id = $1';
+      params.push(user.clientId);
+    }
+
+    const [countsRes, deadlinesRes, membersRes] = await Promise.all([
+      query(
+        `SELECT 
+           COUNT(*) FILTER (WHERE status IN ('in_progress', 'review')) as active,
+           COUNT(*) FILTER (WHERE status = 'draft') as planning,
+           COUNT(*) FILTER (WHERE status IN ('archived', 'completed')) as on_hold
+         FROM projects.projects ${clientWhere}`,
+        params
+      ),
+      query(
+        `SELECT m.id, m.title, m.due_date, p.name as project_name
+         FROM projects.milestones m
+         JOIN projects.projects p ON m.project_id = p.id
+         ${clientWhere ? 'WHERE p.client_id = $1 AND m.completed = false' : 'WHERE m.completed = false'}
+         ORDER BY m.due_date ASC NULLS LAST
+         LIMIT 5`,
+        params
+      ),
+      query(
+        `SELECT DISTINCT ON (pm.name) pm.id, pm.name, pm.role, pm.avatar, pm.is_online, pm.active_tasks
+         FROM projects.project_members pm
+         JOIN projects.projects p ON pm.project_id = p.id
+         ${clientWhere ? 'WHERE p.client_id = $1' : ''}
+         ORDER BY pm.name, pm.created_at DESC`,
+        params
+      ),
+    ]);
+
+    const counts = countsRes.rows[0];
+    const criticalDeadlines = deadlinesRes.rows.map((d) => ({
+      id: d.id,
+      title: d.title,
+      project: d.project_name,
+      dueDate: d.due_date ? String(d.due_date).split('T')[0] : 'Por definir',
+      status: 'pending',
+    }));
+
+    const activeTeamMembers = membersRes.rows.map((m) => ({
+      id: m.id,
+      name: m.name,
+      role: m.role,
+      avatar: m.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(m.name)}`,
+      online: Boolean(m.is_online),
+      activeTasks: Number(m.active_tasks || 0),
+    }));
+
+    return {
+      active: parseInt(counts.active || '0', 10),
+      planning: parseInt(counts.planning || '0', 10),
+      onHold: parseInt(counts.on_hold || '0', 10),
+      criticalDeadlines,
+      activeTeamMembers,
+    };
+  }
+
+  // ── Project Requests ────────────────────────────────────────────────────────
+
+  static async getProjectRequests(user: UserPayload): Promise<ProjectRequest[]> {
+    let clientWhere = '';
+    const params: any[] = [];
+    if (user.role === 'client') {
+      clientWhere = 'WHERE client_id = $1';
+      params.push(user.clientId);
+    }
+
+    const result = await query(
+      `SELECT * FROM projects.project_requests ${clientWhere} ORDER BY created_at DESC`,
+      params
+    );
+
+    return result.rows.map((r) => ({
+      id: r.id,
+      clientId: r.client_id,
+      userId: r.user_id || undefined,
+      projectName: r.project_name,
+      challenge: r.challenge,
+      category: r.category,
+      budgetRange: r.budget_range,
+      estimatedTimeline: r.estimated_timeline,
+      clientName: r.client_name,
+      clientEmail: r.client_email,
+      status: r.status,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  static async createProjectRequest(
+    data: {
+      projectName: string;
+      challenge: string;
+      category: string;
+      budgetRange: number;
+      estimatedTimeline: string;
+      clientName: string;
+      clientEmail: string;
+    },
+    user: UserPayload
+  ): Promise<ProjectRequest> {
+    const effectiveClientId = user.role === 'client' ? user.clientId : 'b0000000-0000-0000-0000-000000000001';
+
+    const result = await query(
+      `INSERT INTO projects.project_requests 
+       (client_id, user_id, project_name, challenge, category, budget_range, estimated_timeline, client_name, client_email, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
+       RETURNING *`,
+      [
+        effectiveClientId,
+        user.id || null,
+        data.projectName,
+        data.challenge || '',
+        data.category || 'web',
+        data.budgetRange || 50,
+        data.estimatedTimeline || '1-3 Months',
+        data.clientName,
+        data.clientEmail,
+      ]
+    );
+
+    const r = result.rows[0];
+    return {
+      id: r.id,
+      clientId: r.client_id,
+      userId: r.user_id || undefined,
+      projectName: r.project_name,
+      challenge: r.challenge,
+      category: r.category,
+      budgetRange: r.budget_range,
+      estimatedTimeline: r.estimated_timeline,
+      clientName: r.client_name,
+      clientEmail: r.client_email,
+      status: r.status,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  // ── Chat Messages ───────────────────────────────────────────────────────────
+
+  static async getChatMessages(user: UserPayload): Promise<ChatMessage[]> {
+    let clientWhere = '';
+    const params: any[] = [];
+    if (user.role === 'client') {
+      clientWhere = 'WHERE client_id = $1';
+      params.push(user.clientId);
+    }
+
+    const result = await query(
+      `SELECT * FROM projects.chat_messages ${clientWhere} ORDER BY created_at ASC`,
+      params
+    );
+
+    return result.rows.map((m) => ({
+      id: m.id,
+      clientId: m.client_id,
+      userId: m.user_id || undefined,
+      senderName: m.sender_name,
+      senderRole: m.sender_role,
+      senderAvatar: m.sender_avatar || undefined,
+      messageText: m.message_text,
+      createdAt: String(m.created_at),
+    }));
+  }
+
+  static async createChatMessage(
+    messageText: string,
+    user: UserPayload,
+    senderName?: string,
+    senderRole?: string,
+    senderAvatar?: string
+  ): Promise<ChatMessage> {
+    const effectiveClientId = user.role === 'client' ? user.clientId : 'b0000000-0000-0000-0000-000000000001';
+
+    const result = await query(
+      `INSERT INTO projects.chat_messages (client_id, user_id, sender_name, sender_role, sender_avatar, message_text)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        effectiveClientId,
+        user.id || null,
+        senderName || user.email,
+        senderRole || (user.role === 'client' ? 'Client' : 'Developer'),
+        senderAvatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(senderName || user.email)}`,
+        messageText,
+      ]
+    );
+
+    const m = result.rows[0];
+    return {
+      id: m.id,
+      clientId: m.client_id,
+      userId: m.user_id || undefined,
+      senderName: m.sender_name,
+      senderRole: m.sender_role,
+      senderAvatar: m.sender_avatar || undefined,
+      messageText: m.message_text,
+      createdAt: String(m.created_at),
+    };
+  }
+
+  // ── Notifications ───────────────────────────────────────────────────────────
+
+  static async getNotifications(user: UserPayload): Promise<ClientNotification[]> {
+    let clientWhere = '';
+    const params: any[] = [];
+    if (user.role === 'client') {
+      clientWhere = 'WHERE client_id = $1';
+      params.push(user.clientId);
+    }
+
+    const result = await query(
+      `SELECT * FROM projects.notifications ${clientWhere} ORDER BY created_at DESC`,
+      params
+    );
+
+    return result.rows.map((n) => ({
+      id: n.id,
+      clientId: n.client_id,
+      userId: n.user_id || undefined,
+      title: n.title,
+      description: n.description,
+      projectName: n.project_name || undefined,
+      category: n.category,
+      read: Boolean(n.read),
+      actionText: n.action_text || undefined,
+      milestoneDetails: n.milestone_details || undefined,
+      createdAt: String(n.created_at),
+    }));
+  }
+
+  static async markNotificationAsRead(id: string, user: UserPayload): Promise<void> {
+    if (user.role === 'client') {
+      await query(
+        'UPDATE projects.notifications SET read = true WHERE id = $1 AND client_id = $2',
+        [id, user.clientId]
+      );
+    } else {
+      await query(
+        'UPDATE projects.notifications SET read = true WHERE id = $1',
+        [id]
+      );
+    }
+  }
+
+  static async markAllNotificationsAsRead(user: UserPayload): Promise<void> {
+    if (user.role === 'client') {
+      await query(
+        'UPDATE projects.notifications SET read = true WHERE client_id = $1',
+        [user.clientId]
+      );
+    } else {
+      await query(
+        'UPDATE projects.notifications SET read = true'
+      );
+    }
+  }
+
+  // ── Live Updates Event Feed ─────────────────────────────────────────────────
+
+  static async getLiveUpdates(user: UserPayload) {
+    let clientWhere = '';
+    const params: any[] = [];
+    if (user.role === 'client') {
+      clientWhere = 'WHERE p.client_id = $1';
+      params.push(user.clientId);
+    }
+
+    const [deliverablesRes, notesRes, milestonesRes] = await Promise.all([
+      query(
+        `SELECT d.id, d.title, d.submitted_at as timestamp, p.name as project, 'deliverable' as type
+         FROM projects.deliverables d
+         JOIN projects.projects p ON d.project_id = p.id
+         ${clientWhere}
+         ORDER BY d.created_at DESC LIMIT 3`,
+        params
+      ),
+      query(
+        `SELECT n.id, n.content as title, n.created_at as timestamp, p.name as project, 'note' as type
+         FROM projects.project_notes n
+         JOIN projects.projects p ON n.project_id = p.id
+         ${clientWhere}
+         ORDER BY n.created_at DESC LIMIT 3`,
+        params
+      ),
+      query(
+        `SELECT m.id, m.title, m.created_at as timestamp, p.name as project, 'milestone' as type
+         FROM projects.milestones m
+         JOIN projects.projects p ON m.project_id = p.id
+         ${clientWhere ? 'WHERE p.client_id = $1 AND m.completed = true' : 'WHERE m.completed = true'}
+         ORDER BY m.created_at DESC LIMIT 3`,
+        params
+      ),
+    ]);
+
+    const events = [
+      ...deliverablesRes.rows.map((r) => ({
+        id: r.id,
+        project: r.project,
+        time: 'Reciente',
+        title: `Entregable añadido: ${r.title}`,
+        statusText: 'Revisión',
+        statusColor: 'blue' as const,
+        timestamp: new Date(r.timestamp).getTime(),
+      })),
+      ...notesRes.rows.map((r) => ({
+        id: r.id,
+        project: r.project,
+        time: 'Reciente',
+        title: `Nota de avance: ${r.title}`,
+        statusText: 'Progreso',
+        statusColor: 'cyan' as const,
+        timestamp: new Date(r.timestamp).getTime(),
+      })),
+      ...milestonesRes.rows.map((r) => ({
+        id: r.id,
+        project: r.project,
+        time: 'Reciente',
+        title: `Hito alcanzado: ${r.title}`,
+        statusText: 'Completado',
+        statusColor: 'green' as const,
+        timestamp: new Date(r.timestamp).getTime(),
+      })),
+    ];
+
+    events.sort((a, b) => b.timestamp - a.timestamp);
+    return events.slice(0, 5);
   }
 }

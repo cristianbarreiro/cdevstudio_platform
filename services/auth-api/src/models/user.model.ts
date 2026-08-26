@@ -7,6 +7,8 @@ export interface User {
   name: string;
   role: UserRole;
   clientId?: string;
+  company?: string;
+  companyName?: string;
   createdAt: string;
   updatedAt: string;
 }

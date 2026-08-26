@@ -133,3 +133,70 @@ CREATE TABLE projects.project_notes (
 
 CREATE INDEX idx_project_notes_project_id ON projects.project_notes (project_id);
 CREATE INDEX idx_project_notes_created_at ON projects.project_notes (project_id, created_at DESC);
+
+CREATE TABLE projects.project_requests (
+  id                  UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id           UUID          NOT NULL,
+  user_id             UUID          NULL,
+  project_name        VARCHAR(255)  NOT NULL,
+  challenge           TEXT          NOT NULL DEFAULT '',
+  category            VARCHAR(50)   NOT NULL DEFAULT 'web',
+  budget_range        INT           NOT NULL DEFAULT 50,
+  estimated_timeline  VARCHAR(100)  NOT NULL DEFAULT '1-3 Months',
+  client_name         VARCHAR(255)  NOT NULL,
+  client_email        VARCHAR(255)  NOT NULL,
+  status              VARCHAR(50)   NOT NULL DEFAULT 'pending',
+  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_project_requests_client_id ON projects.project_requests (client_id);
+CREATE INDEX idx_project_requests_created_at ON projects.project_requests (created_at DESC);
+
+CREATE TABLE projects.project_members (
+  id            UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id    UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  user_id       UUID          NULL,
+  name          VARCHAR(255)  NOT NULL,
+  role          VARCHAR(100)  NOT NULL DEFAULT 'Developer',
+  avatar        TEXT          NULL,
+  is_online     BOOLEAN       NOT NULL DEFAULT false,
+  active_tasks  INT           NOT NULL DEFAULT 0,
+  created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_project_members_project_id ON projects.project_members (project_id);
+CREATE INDEX idx_project_members_user_id ON projects.project_members (user_id) WHERE user_id IS NOT NULL;
+
+CREATE TABLE projects.chat_messages (
+  id            UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id     UUID          NOT NULL,
+  user_id       UUID          NULL,
+  sender_name   VARCHAR(255)  NOT NULL,
+  sender_role   VARCHAR(100)  NOT NULL DEFAULT 'Client',
+  sender_avatar TEXT          NULL,
+  message_text  TEXT          NOT NULL,
+  created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_chat_messages_client_id ON projects.chat_messages (client_id);
+CREATE INDEX idx_chat_messages_created_at ON projects.chat_messages (client_id, created_at ASC);
+
+CREATE TABLE projects.notifications (
+  id                UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id         UUID          NOT NULL,
+  user_id           UUID          NULL,
+  title             VARCHAR(255)  NOT NULL,
+  description       TEXT          NOT NULL DEFAULT '',
+  project_name      VARCHAR(255)  NULL,
+  category          VARCHAR(50)   NOT NULL DEFAULT 'update',
+  read              BOOLEAN       NOT NULL DEFAULT false,
+  action_text       VARCHAR(100)  NULL,
+  milestone_details JSONB         NULL,
+  created_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_notifications_client_id ON projects.notifications (client_id);
+CREATE INDEX idx_notifications_client_read ON projects.notifications (client_id, read);
+CREATE INDEX idx_notifications_created_at ON projects.notifications (client_id, created_at DESC);
+

@@ -26,7 +26,7 @@ cdev-platform/
 │   └── clients-api/       # Microservicio CRM de Empresas Clientes (:4003)
 │
 ├── database/              # Capa de Persistencia PostgreSQL
-│   ├── migrations/        # Migraciones SQL versionadas (001..008)
+│   ├── migrations/        # Migraciones SQL versionadas (001..012)
 │   ├── seeds/             # Datos iniciales idempotentes de desarrollo
 │   ├── schema/            # Snapshot declarativo del esquema actual
 │   ├── scripts/           # Utilidades (runner de seeds)

@@ -143,7 +143,10 @@ export class AuthService {
    */
   static async login(email: string, passwordPlain: string): Promise<AuthResponse> {
     const result = await query(
-      'SELECT id, email, password_hash, name, role, client_id, created_at, updated_at FROM auth.users WHERE LOWER(email) = LOWER($1)',
+      `SELECT u.id, u.email, u.password_hash, u.name, u.role, u.client_id, u.created_at, u.updated_at, c.company_name
+       FROM auth.users u
+       LEFT JOIN clients.companies c ON u.client_id = c.id
+       WHERE LOWER(u.email) = LOWER($1)`,
       [email]
     );
 
@@ -164,6 +167,8 @@ export class AuthService {
       name: row.name,
       role: row.role as UserRole,
       clientId: row.client_id || undefined,
+      company: row.company_name || undefined,
+      companyName: row.company_name || undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -180,7 +185,10 @@ export class AuthService {
     try {
       const decoded = jwt.verify(refreshTokenStr, config.refreshSecret) as UserPayload;
       const result = await query(
-        'SELECT id, email, password_hash, name, role, client_id, created_at, updated_at FROM auth.users WHERE id = $1',
+        `SELECT u.id, u.email, u.password_hash, u.name, u.role, u.client_id, u.created_at, u.updated_at, c.company_name
+         FROM auth.users u
+         LEFT JOIN clients.companies c ON u.client_id = c.id
+         WHERE u.id = $1`,
         [decoded.id]
       );
 
@@ -196,6 +204,8 @@ export class AuthService {
         name: row.name,
         role: row.role as UserRole,
         clientId: row.client_id || undefined,
+        company: row.company_name || undefined,
+        companyName: row.company_name || undefined,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       };
@@ -211,7 +221,10 @@ export class AuthService {
    */
   static async getUserById(id: string): Promise<Omit<User, 'passwordHash'> | null> {
     const result = await query(
-      'SELECT id, email, name, role, client_id, created_at, updated_at FROM auth.users WHERE id = $1',
+      `SELECT u.id, u.email, u.name, u.role, u.client_id, u.created_at, u.updated_at, c.company_name
+       FROM auth.users u
+       LEFT JOIN clients.companies c ON u.client_id = c.id
+       WHERE u.id = $1`,
       [id]
     );
 
@@ -224,6 +237,8 @@ export class AuthService {
       name: row.name,
       role: row.role as UserRole,
       clientId: row.client_id || undefined,
+      company: row.company_name || undefined,
+      companyName: row.company_name || undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -234,7 +249,10 @@ export class AuthService {
    */
   static async getAllUsers(): Promise<Omit<User, 'passwordHash'>[]> {
     const result = await query(
-      'SELECT id, email, name, role, client_id, created_at, updated_at FROM auth.users ORDER BY created_at DESC'
+      `SELECT u.id, u.email, u.name, u.role, u.client_id, u.created_at, u.updated_at, c.company_name
+       FROM auth.users u
+       LEFT JOIN clients.companies c ON u.client_id = c.id
+       ORDER BY u.created_at DESC`
     );
 
     return result.rows.map((row) => ({
@@ -243,6 +261,8 @@ export class AuthService {
       name: row.name,
       role: row.role as UserRole,
       clientId: row.client_id || undefined,
+      company: row.company_name || undefined,
+      companyName: row.company_name || undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));

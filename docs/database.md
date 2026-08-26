@@ -219,6 +219,67 @@ La base de datos `cdevstudio` utiliza **PostgreSQL schemas** para aislar las tab
 | `content` | `TEXT` | NOT NULL | Contenido de la nota |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Fecha de publicación |
 
+### 3.8. `projects.project_requests`
+
+| Columna | Tipo | Constraints | Descripción |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK | Identificador único |
+| `client_id` | `UUID` | NOT NULL | Empresa solicitante |
+| `user_id` | `UUID` | NULL | Usuario que envió la solicitud |
+| `project_name` | `VARCHAR(255)` | NOT NULL | Título de la iniciativa |
+| `challenge` | `TEXT` | DEFAULT `''` | Descripción del desafío de negocio |
+| `category` | `VARCHAR(50)` | NOT NULL, DEFAULT `'web'` | Categoría tecnológica (`web`, `mobile`, `cloud`, `custom`) |
+| `budget_range` | `INT` | NOT NULL, DEFAULT `50` | Presupuesto estimado en miles de USD |
+| `estimated_timeline` | `VARCHAR(100)` | NOT NULL, DEFAULT `'1-3 Months'` | Rango de tiempo estimado |
+| `client_name` | `VARCHAR(255)` | NOT NULL | Nombre del contacto |
+| `client_email` | `VARCHAR(255)` | NOT NULL | Email corporativo |
+| `status` | `VARCHAR(50)` | NOT NULL, DEFAULT `'pending'` | Estado (`pending`, `reviewed`, `approved`, `rejected`) |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Fecha de creación |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Última actualización |
+
+### 3.9. `projects.project_members`
+
+| Columna | Tipo | Constraints | Descripción |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK | Identificador único |
+| `project_id` | `UUID` | FK → `projects.projects(id)` CASCADE | Proyecto asignado |
+| `user_id` | `UUID` | NULL | Usuario del sistema (si aplica) |
+| `name` | `VARCHAR(255)` | NOT NULL | Nombre del miembro del equipo |
+| `role` | `VARCHAR(100)` | NOT NULL, DEFAULT `'Developer'` | Rol técnico en el proyecto |
+| `avatar` | `TEXT` | NULL | URL del avatar |
+| `is_online` | `BOOLEAN` | NOT NULL, DEFAULT `false` | Estado de conexión |
+| `active_tasks` | `INT` | NOT NULL, DEFAULT `0` | Cantidad de tareas activas asignadas |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Fecha de asignación |
+
+### 3.10. `projects.chat_messages`
+
+| Columna | Tipo | Constraints | Descripción |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK | Identificador único |
+| `client_id` | `UUID` | NOT NULL | Empresa dueña del canal |
+| `user_id` | `UUID` | NULL | Usuario autor |
+| `sender_name` | `VARCHAR(255)` | NOT NULL | Nombre para mostrar |
+| `sender_role` | `VARCHAR(100)` | NOT NULL, DEFAULT `'Client'` | Rol del remitente |
+| `sender_avatar` | `TEXT` | NULL | Avatar del remitente |
+| `message_text` | `TEXT` | NOT NULL | Contenido del mensaje |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Timestamp de envío |
+
+### 3.11. `projects.notifications`
+
+| Columna | Tipo | Constraints | Descripción |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK | Identificador único |
+| `client_id` | `UUID` | NOT NULL | Empresa destinataria |
+| `user_id` | `UUID` | NULL | Usuario específico (opcional) |
+| `title` | `VARCHAR(255)` | NOT NULL | Título de la notificación |
+| `description` | `TEXT` | NOT NULL, DEFAULT `''` | Mensaje descriptivo |
+| `project_name` | `VARCHAR(255)` | NULL | Nombre del proyecto asociado |
+| `category` | `VARCHAR(50)` | NOT NULL, DEFAULT `'update'` | Categoría (`milestone`, `update`, `deployment`, `approval`, `budget`) |
+| `read` | `BOOLEAN` | NOT NULL, DEFAULT `false` | Estado de lectura |
+| `action_text` | `VARCHAR(100)` | NULL | Texto del botón de acción |
+| `milestone_details` | `JSONB` | NULL | Metadatos de hito `{completedItems, totalItems, badgeText}` |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Timestamp de emisión |
+
 ---
 
 ## 4. Decisiones de Diseño
@@ -226,7 +287,7 @@ La base de datos `cdevstudio` utiliza **PostgreSQL schemas** para aislar las tab
 ### 4.1. PostgreSQL como RDBMS
 - **Soporte nativo de schemas**: Permite aislamiento de dominio sin múltiples bases de datos.
 - **UUID nativo** (`gen_random_uuid()`): Sin necesidad de librerías externas.
-- **JSONB**: Almacenamiento flexible para datos semi-estructurados (`contact_person`).
+- **JSONB**: Almacenamiento flexible para datos semi-estructurados (`contact_person`, `milestone_details`).
 - **CHECK constraints**: Validación a nivel de BD para integridad de datos.
 - **Estándar de la industria SaaS**: Excelente ecosistema, herramientas y soporte.
 
@@ -242,7 +303,8 @@ La base de datos `cdevstudio` utiliza **PostgreSQL schemas** para aislar las tab
 - **Razonamiento**: Las FK cross-schema acoplarían los dominios a nivel de DDL. La integridad referencial se maneja en la capa de aplicación.
 
 ### 4.4. JSONB para datos embebidos
-- `contact_person` en `clients.companies`: Estructura `{name, email, phone, role}`. Se usa JSONB porque es un dato compuesto que siempre se lee/escribe junto y no requiere queries por subcampos individuales frecuentemente.
+- `contact_person` en `clients.companies`: Estructura `{name, email, phone, role}`.
+- `milestone_details` en `projects.notifications`: Estructura `{completedItems, totalItems, badgeText}`.
 
 ### 4.5. Soft-delete vs Hard-delete
 - Actualmente se usa **hard delete** con `ON DELETE CASCADE` para entidades hijas.
@@ -261,7 +323,11 @@ database/migrations/
 ├── 005_projects-tables.sql         # projects.projects + ENUM project_status
 ├── 006_projects-milestones-table.sql # projects.milestones
 ├── 007_projects-deliverables-table.sql # projects.deliverables
-└── 008_projects-notes-table.sql    # projects.project_notes
+├── 008_projects-notes-table.sql    # projects.project_notes
+├── 009_projects-requests-table.sql # projects.project_requests
+├── 010_projects-members-table.sql  # projects.project_members
+├── 011_projects-chat-messages-table.sql # projects.chat_messages
+└── 012_projects-notifications-table.sql # projects.notifications
 ```
 
 ### Comandos
@@ -285,13 +351,14 @@ database/migrations/
 
 ## 6. Datos de Desarrollo (Seeds)
 
-Los seeds replican los datos demo que actualmente residen en los arrays en memoria de los microservicios:
+Los seeds proporcionan datos iniciales idempotentes para desarrollo:
 
 | Archivo | Datos | Idempotencia |
 | :--- | :--- | :--- |
 | `001_seed-users.sql` | 3 usuarios (admin, developer, client) | `ON CONFLICT (email) DO NOTHING` |
 | `002_seed-clients.sql` | 2 empresas (Acme, Nexus) | `ON CONFLICT (tax_id) DO NOTHING` |
 | `003_seed-projects.sql` | 2 proyectos + milestones + deliverables + notas | `ON CONFLICT (id) DO NOTHING` |
+| `004_seed-portal-data.sql` | Miembros de equipo, chat y notificaciones | `ON CONFLICT (id) DO NOTHING` |
 
 ---
 
