@@ -45,3 +45,12 @@ Para compartir componentes UI (botones, modales, tarjetas) entre `landing`, `cli
 
 1. **Corto Plazo**: Cada aplicación implementa los tokens definidos en este documento manteniendo consonancia de diseño.
 2. **Largo Plazo**: Extraer los componentes compartidos a un paquete interno privado/npm (`@cdevstudio/ui`), permitiendo que cada app consuma el paquete sin acoplamiento de archivos locales.
+
+---
+
+## 5. Internacionalización (i18n) & Localización
+
+1. **Reactividad Sin Recargas**: El cambio de idioma es 100% reactivo mediante React Context (`LanguageContext`), evitando `window.location.reload()`.
+2. **Persistencia Dual**: La preferencia se almacena en `localStorage` (`cdev_backoffice_language_pref`, `cdev_language`) y sincroniza el atributo `<html lang="...">`.
+3. **Formatters Locale-Aware**: Moneda (`Intl.NumberFormat`), fechas (`Intl.DateTimeFormat`) y números son formateados de acuerdo con la localización activa.
+4. **Estructura de Diccionarios**: Esquema por namespaces jerárquicos (`nav.*`, `auth.*`, `dashboard.*`, `users.*`, `crm.*`, `projects.*`, `chat.*`, `billing.*`, `tickets.*`, `reports.*`, `settings.*`, `common.*`).
