@@ -34,7 +34,7 @@ El ecosistema está compuesto por tres capas principales:
 - **`services/clients-api`** (Puerto 4003): Gestión CRM de empresas clientes y perfiles corporativos.
 
 ### C. Capa de Persistencia (`database/`) - PostgreSQL Centralizado
-- **`database/`** (Puerto 5432): Base de datos PostgreSQL con 3 esquemas aislados (`auth`, `projects`, `clients`), 11 tablas, migraciones SQL versionadas (`node-pg-migrate` 001..012), seeds idempotentes y pool de conexión compartido (`pg.Pool`).
+- **`database/`** (Puerto 5432): Base de datos PostgreSQL con 3 esquemas aislados (`auth`, `projects`, `clients`), tablas normalizadas, migraciones SQL versionadas (`node-pg-migrate` 001..014), seeds idempotentes y pool de conexión compartido (`pg.Pool`).
 
 ---
 
@@ -67,7 +67,7 @@ cdev-platform/
 │   └── clients-api/          # Microservicio CRM Clientes (Express + TS :4003)
 │
 ├── database/                  # 🆕 Capa de Persistencia PostgreSQL
-│   ├── migrations/            # Migraciones SQL versionadas (001..008)
+│   ├── migrations/            # Migraciones SQL versionadas (001..014)
 │   ├── seeds/                 # Datos iniciales idempotentes de desarrollo
 │   ├── schema/                # Snapshot declarativo del esquema actual
 │   ├── scripts/               # Utilidades (runner de seeds)
