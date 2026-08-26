@@ -100,9 +100,9 @@ La base de datos `cdevstudio` utiliza **PostgreSQL schemas** para aislar las tab
 
 | Esquema | Servicio Consumidor | Tablas | Puerto |
 | :--- | :--- | :--- | :--- |
-| **`auth`** | `services/auth-api` | `users`, `refresh_tokens` | `:4001` |
+| **`auth`** | `services/auth-api` | `administrators`, `users`, `refresh_tokens` | `:4001` |
 | **`clients`** | `services/clients-api` | `companies` | `:4003` |
-| **`projects`** | `services/projects-api` | `projects`, `milestones`, `deliverables`, `project_notes` | `:4002` |
+| **`projects`** | `services/projects-api` | `projects`, `milestones`, `deliverables`, `project_notes`, `project_requests`, `project_members`, `chat_messages`, `notifications` | `:4002` |
 
 ### Diagrama de Flujo de Datos
 
@@ -113,11 +113,15 @@ La base de datos `cdevstudio` utiliza **PostgreSQL schemas** para aislar las tab
 │   SCHEMA: auth     │  SCHEMA: clients    │        SCHEMA: projects          │
 │                    │                     │                                  │
 │  ┌──────────────┐  │  ┌───────────────┐  │  ┌────────────┐ ┌────────────┐  │
-│  │    users     │  │  │   companies   │  │  │  projects  │ │ milestones │  │
-│  └──────┬───────┘  │  └───────────────┘  │  └─────┬──────┘ └────────────┘  │
-│         │          │                     │        │                         │
-│  ┌──────┴───────┐  │                     │  ┌─────┴──────┐ ┌────────────┐  │
-│  │refresh_tokens│  │                     │  │deliverables│ │project_notes│ │
+│  │administrators│  │  │   companies   │  │  │  projects  │ │ milestones │  │
+│  │ (singleton)  │  │  └───────────────┘  │  └─────┬──────┘ └────────────┘  │
+│  └──────────────┘  │                     │        │                         │
+│  ┌──────────────┐  │                     │  ┌─────┴──────┐ ┌────────────┐  │
+│  │    users     │  │                     │  │deliverables│ │project_notes│ │
+│  └──────┬───────┘  │                     │  └────────────┘ └────────────┘  │
+│         │          │                     │                                  │
+│  ┌──────┴───────┐  │                     │  ┌────────────┐ ┌────────────┐  │
+│  │refresh_tokens│  │                     │  │  requests  │ │chat_notifs │  │
 │  └──────────────┘  │                     │  └────────────┘ └────────────┘  │
 ├────────────────────┼─────────────────────┼──────────────────────────────────┤
 │   auth-api :4001   │  clients-api :4003  │       projects-api :4002        │
@@ -128,7 +132,19 @@ La base de datos `cdevstudio` utiliza **PostgreSQL schemas** para aislar las tab
 
 ## 3. Detalle de Tablas y Columnas
 
-### 3.1. `auth.users`
+### 3.0. `auth.administrators` (Singleton Administrativo)
+
+| Columna | Tipo | Constraints | Descripción |
+| :--- | :--- | :--- | :--- |
+| `id` | `UUID` | PK, DEFAULT `'a0000000-0000-0000-0000-000000000001'` | Identificador fijo del admin |
+| `is_singleton` | `BOOLEAN` | NOT NULL, DEFAULT `true`, UNIQUE, CHECK (`is_singleton = true`) | Garantía estructural de único admin |
+| `email` | `VARCHAR(255)` | NOT NULL, UNIQUE | Email administrativo global |
+| `password_hash` | `VARCHAR(255)` | NOT NULL | Hash bcrypt. **Nunca exponer en JSON** |
+| `name` | `VARCHAR(255)` | NOT NULL, DEFAULT `'Admin CDev'` | Nombre del administrador |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Timestamp de creación |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Timestamp de modificación |
+
+### 3.1. `auth.users` (Usuarios Normales: Clientes y Desarrolladores)
 
 | Columna | Tipo | Constraints | Descripción |
 | :--- | :--- | :--- | :--- |
@@ -136,7 +152,7 @@ La base de datos `cdevstudio` utiliza **PostgreSQL schemas** para aislar las tab
 | `email` | `VARCHAR(255)` | NOT NULL, UNIQUE | Correo electrónico de login |
 | `password_hash` | `VARCHAR(255)` | NOT NULL | Hash bcrypt. **Nunca exponer en JSON** |
 | `name` | `VARCHAR(255)` | NOT NULL | Nombre del usuario |
-| `role` | `auth.user_role` | NOT NULL, DEFAULT `'client'` | Rol RBAC |
+| `role` | `auth.user_role` | NOT NULL, DEFAULT `'client'` | Rol RBAC (`client` \| `developer`) |
 | `client_id` | `UUID` | NULL | FK lógica → `clients.companies.id` |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Fecha de creación |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Última actualización |
@@ -327,7 +343,8 @@ database/migrations/
 ├── 009_projects-requests-table.sql # projects.project_requests
 ├── 010_projects-members-table.sql  # projects.project_members
 ├── 011_projects-chat-messages-table.sql # projects.chat_messages
-└── 012_projects-notifications-table.sql # projects.notifications
+├── 012_projects-notifications-table.sql # projects.notifications
+└── 013_create-admin-singleton-table.sql # auth.administrators (Singleton)
 ```
 
 ### Comandos
@@ -351,14 +368,14 @@ database/migrations/
 
 ## 6. Datos de Desarrollo (Seeds)
 
-Los seeds proporcionan datos iniciales idempotentes para desarrollo:
+Los seeds proporcionan datos iniciales idempotentes para desarrollo. En el estado limpio del sistema, el seed garantiza únicamente la existencia de la cuenta administrativa global y 0 registros ficticios:
 
 | Archivo | Datos | Idempotencia |
 | :--- | :--- | :--- |
-| `001_seed-users.sql` | 3 usuarios (admin, developer, client) | `ON CONFLICT (email) DO NOTHING` |
-| `002_seed-clients.sql` | 2 empresas (Acme, Nexus) | `ON CONFLICT (tax_id) DO NOTHING` |
-| `003_seed-projects.sql` | 2 proyectos + milestones + deliverables + notas | `ON CONFLICT (id) DO NOTHING` |
-| `004_seed-portal-data.sql` | Miembros de equipo, chat y notificaciones | `ON CONFLICT (id) DO NOTHING` |
+| `001_seed-users.sql` | 1 Administrador Singleton (`admin@cdevstudio.com`) | `ON CONFLICT (id) DO UPDATE` |
+| `002_seed-clients.sql` | Limpio (0 empresas demo) | - |
+| `003_seed-projects.sql` | Limpio (0 proyectos demo) | - |
+| `004_seed-portal-data.sql` | Limpio (0 notificaciones/chat demo) | - |
 
 ---
 

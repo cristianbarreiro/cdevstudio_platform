@@ -137,9 +137,9 @@ La plataforma utiliza **PostgreSQL** como motor de base de datos relacional, con
 
 | Esquema | Servicio | Tablas |
 | :--- | :--- | :--- |
-| `auth` | `auth-api` | `users`, `refresh_tokens` |
+| `auth` | `auth-api` | `administrators` (Singleton), `users`, `refresh_tokens` |
 | `clients` | `clients-api` | `companies` |
-| `projects` | `projects-api` | `projects`, `milestones`, `deliverables`, `project_notes` |
+| `projects` | `projects-api` | `projects`, `milestones`, `deliverables`, `project_notes`, `project_requests`, `project_members`, `chat_messages`, `notifications` |
 
 ### Setup Inicial de la Base de Datos
 

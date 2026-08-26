@@ -1,4 +1,14 @@
 export type UserRole = 'admin' | 'client' | 'developer';
+export type NormalUserRole = 'client' | 'developer';
+
+export interface Administrator {
+  id: string;
+  isSingleton: boolean;
+  email: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface User {
   id: string;
@@ -29,4 +39,33 @@ export interface AuthTokens {
 export interface AuthResponse {
   user: Omit<User, 'passwordHash'>;
   tokens: AuthTokens;
+}
+
+export interface AdminDashboardMetrics {
+  users: {
+    total: number;
+    clients: number;
+    developers: number;
+  };
+  clients: {
+    total: number;
+    active: number;
+    leads: number;
+  };
+  projects: {
+    total: number;
+    active: number;
+    review: number;
+    completed: number;
+    draft: number;
+  };
+  financial: {
+    totalBudgetUsd: number;
+    totalSpentUsd: number;
+  };
+  milestones: {
+    total: number;
+    pending: number;
+    completed: number;
+  };
 }

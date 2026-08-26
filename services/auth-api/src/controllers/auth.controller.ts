@@ -7,7 +7,7 @@ const registerSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
   name: z.string().min(2),
-  role: z.enum(['admin', 'client', 'developer']).optional(),
+  role: z.enum(['client', 'developer']).optional().default('client'),
   clientId: z.string().optional(),
   company: z.string().optional(),
   contactRole: z.string().optional(),
@@ -20,6 +20,28 @@ const loginSchema = z.object({
 
 const refreshSchema = z.object({
   refreshToken: z.string(),
+});
+
+const updateAdminProfileSchema = z.object({
+  name: z.string().min(2).optional(),
+  email: z.string().email().optional(),
+  password: z.string().min(6).optional(),
+});
+
+const createUserSchema = z.object({
+  name: z.string().min(2),
+  email: z.string().email(),
+  role: z.enum(['client', 'developer']).optional().default('client'),
+  password: z.string().min(6).optional(),
+  clientId: z.string().optional(),
+});
+
+const updateUserSchema = z.object({
+  name: z.string().min(2).optional(),
+  email: z.string().email().optional(),
+  role: z.enum(['client', 'developer']).optional(),
+  clientId: z.string().optional(),
+  password: z.string().min(6).optional(),
 });
 
 export class AuthController {
@@ -91,9 +113,76 @@ export class AuthController {
     res.status(200).json({ user });
   }
 
+  static async getAdminProfile(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const admin = await AuthService.getAdminProfile();
+      if (!admin) {
+        res.status(404).json({ title: 'Administrador no encontrado', status: 404 });
+        return;
+      }
+      res.status(200).json({ admin });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al obtener perfil', detail: error.message });
+    }
+  }
+
+  static async updateAdminProfile(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const parsed = updateAdminProfileSchema.parse(req.body);
+      const admin = await AuthService.updateAdminProfile(parsed);
+      res.status(200).json({ admin, message: 'Perfil administrativo actualizado correctamente.' });
+    } catch (error: any) {
+      res.status(400).json({ title: 'Error al actualizar perfil', detail: error.message });
+    }
+  }
+
+  static async getAdminDashboardMetrics(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const metrics = await AuthService.getAdminDashboardMetrics();
+      res.status(200).json(metrics);
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al calcular métricas de dashboard', detail: error.message });
+    }
+  }
+
   static async listUsers(_req: AuthenticatedRequest, res: Response): Promise<void> {
-    const users = await AuthService.getAllUsers();
-    res.status(200).json({ users });
+    try {
+      const users = await AuthService.getAllUsers();
+      res.status(200).json({ users });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar usuarios', detail: error.message });
+    }
+  }
+
+  static async createUser(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const parsed = createUserSchema.parse(req.body);
+      const user = await AuthService.createUser(parsed);
+      res.status(201).json({ user });
+    } catch (error: any) {
+      res.status(400).json({ title: 'Error al crear usuario', detail: error.message });
+    }
+  }
+
+  static async updateUser(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const parsed = updateUserSchema.parse(req.body);
+      const user = await AuthService.updateUser(id, parsed);
+      res.status(200).json({ user });
+    } catch (error: any) {
+      res.status(400).json({ title: 'Error al actualizar usuario', detail: error.message });
+    }
+  }
+
+  static async deleteUser(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      await AuthService.deleteUser(id);
+      res.status(200).json({ message: 'Usuario eliminado exitosamente.' });
+    } catch (error: any) {
+      res.status(400).json({ title: 'Error al eliminar usuario', detail: error.message });
+    }
   }
 
   static async updateRole(req: Request, res: Response): Promise<void> {

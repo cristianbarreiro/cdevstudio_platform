@@ -8,12 +8,18 @@
 
 | Método | Endpoint | Permiso | Descripción |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/register` | Público | Registro de nuevos usuarios |
-| `POST` | `/login` | Público | Autenticación y generación de JWT |
+| `POST` | `/register` | Público | Registro de nuevos usuarios normales (`client`, `developer`) |
+| `POST` | `/login` | Público | Autenticación y generación de JWT (Administrador Singleton o Usuarios) |
 | `POST` | `/refresh` | Público | Rotación de Refresh Token |
-| `GET` | `/me` | Autenticado | Obtener información del usuario actual |
-| `GET` | `/users` | `admin` | Listar todos los usuarios del sistema |
-| `PATCH` | `/users/:id/role` | `admin` | Modificar rol de un usuario (`admin`, `client`, `developer`) |
+| `GET` | `/me` | Autenticado | Obtener información del usuario o administrador actual |
+| `GET` | `/admin/profile` | `admin` | Obtener perfil del Administrador Singleton |
+| `PUT` | `/admin/profile` | `admin` | Actualizar nombre, correo o contraseña del Administrador Singleton |
+| `GET` | `/admin/dashboard` | `admin` | Métricas analíticas ejecutivas agregadas en tiempo real desde PostgreSQL |
+| `GET` | `/users` | `admin` | Listar todos los usuarios normales registrados |
+| `POST` | `/users` | `admin` | Crear usuario normal desde Backoffice (`client`, `developer`) |
+| `PUT` | `/users/:id` | `admin` | Actualizar datos de un usuario normal |
+| `DELETE` | `/users/:id` | `admin` | Eliminar un usuario normal del sistema |
+| `PATCH` | `/users/:id/role` | `admin` | Modificar rol de un usuario normal (`client`, `developer`) |
 
 ---
 
