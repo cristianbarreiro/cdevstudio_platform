@@ -13,12 +13,38 @@ import { UserPayload } from '../middlewares/auth.js';
 import { query } from '../../../../database/connection.js';
 
 export class ProjectsService {
+  private static async resolveClientId(user: UserPayload, fallbackName?: string): Promise<string> {
+    if (user.clientId) return user.clientId;
+
+    if (user.id) {
+      const userRes = await query('SELECT client_id, email, name FROM auth.users WHERE id = $1', [user.id]);
+      if (userRes.rows.length > 0 && userRes.rows[0].client_id) {
+        return userRes.rows[0].client_id;
+      }
+
+      // Crear empresa si no tiene una asignada
+      const companyName = fallbackName || (userRes.rows[0]?.name ? `${userRes.rows[0].name} Org` : 'Mi Empresa');
+      const companyRes = await query(
+        `INSERT INTO clients.companies (company_name, industry, tax_id, status)
+         VALUES ($1, 'Software & Technology', $2, 'active')
+         RETURNING id`,
+        [companyName, `AUTO-${Date.now()}`]
+      );
+      const newClientId = companyRes.rows[0].id;
+      await query('UPDATE auth.users SET client_id = $1 WHERE id = $2', [newClientId, user.id]);
+      return newClientId;
+    }
+
+    return 'b0000000-0000-0000-0000-000000000001';
+  }
+
   static async getProjectsForUser(user: UserPayload): Promise<Project[]> {
     let projectRows;
     if (user.role === 'client') {
+      const clientId = await ProjectsService.resolveClientId(user);
       projectRows = await query(
         'SELECT * FROM projects.projects WHERE client_id = $1 ORDER BY created_at DESC',
-        [user.clientId]
+        [clientId]
       );
     } else {
       projectRows = await query(
@@ -38,8 +64,11 @@ export class ProjectsService {
     if (result.rows.length === 0) return null;
 
     const row = result.rows[0];
-    if (user.role === 'client' && row.client_id !== user.clientId) {
-      return null;
+    if (user.role === 'client') {
+      const clientId = await ProjectsService.resolveClientId(user);
+      if (row.client_id !== clientId) {
+        return null;
+      }
     }
 
     return await ProjectsService.populateProject(row);
@@ -57,11 +86,7 @@ export class ProjectsService {
     },
     user: UserPayload
   ): Promise<Project> {
-    const effectiveClientId = user.role === 'client' ? user.clientId : (data.clientId || user.clientId);
-
-    if (!effectiveClientId) {
-      throw new Error('No se especificó un client_id válido.');
-    }
+    const effectiveClientId = await ProjectsService.resolveClientId(user, data.name);
 
     const result = await query(
       `INSERT INTO projects.projects 
@@ -72,7 +97,7 @@ export class ProjectsService {
         effectiveClientId,
         data.name,
         data.description || '',
-        data.budgetUsd,
+        data.budgetUsd || 10000,
         data.startDate ? new Date(data.startDate) : null,
         data.estimatedEndDate ? new Date(data.estimatedEndDate) : null,
       ]
@@ -518,8 +543,9 @@ export class ProjectsService {
     },
     user: UserPayload
   ): Promise<ProjectRequest> {
-    const effectiveClientId = user.role === 'client' ? user.clientId : 'b0000000-0000-0000-0000-000000000001';
+    const effectiveClientId = await ProjectsService.resolveClientId(user, data.clientName);
 
+    // 1. Insertar en tabla de solicitudes CRM
     const result = await query(
       `INSERT INTO projects.project_requests 
        (client_id, user_id, project_name, challenge, category, budget_range, estimated_timeline, client_name, client_email, status)
@@ -535,6 +561,42 @@ export class ProjectsService {
         data.estimatedTimeline || '1-3 Months',
         data.clientName,
         data.clientEmail,
+      ]
+    );
+
+    // 2. Inicializar proyecto en la cartera del cliente
+    const budgetUsd = (data.budgetRange || 50) * 1000;
+    const projResult = await query(
+      `INSERT INTO projects.projects 
+       (client_id, name, description, status, progress_percentage, budget_usd, start_date, estimated_end_date)
+       VALUES ($1, $2, $3, 'draft', 10, $4, NOW(), NOW() + INTERVAL '90 days')
+       RETURNING *`,
+      [
+        effectiveClientId,
+        data.projectName,
+        data.challenge || 'Iniciativa registrada desde el portal de clientes.',
+        budgetUsd,
+      ]
+    );
+
+    // 3. Crear hito inicial para la iniciativa
+    const newProj = projResult.rows[0];
+    await query(
+      `INSERT INTO projects.milestones (project_id, title, due_date, completed)
+       VALUES ($1, 'Definición de Alcance y Especificaciones Técnicas', NOW() + INTERVAL '14 days', false)`,
+      [newProj.id]
+    );
+
+    // 4. Crear notificación de confirmación
+    await query(
+      `INSERT INTO projects.notifications (client_id, user_id, title, description, project_name, category, read)
+       VALUES ($1, $2, $3, $4, $5, 'update', false)`,
+      [
+        effectiveClientId,
+        user.id || null,
+        `Solicitud Recibida: ${data.projectName}`,
+        'Tu iniciativa ha sido registrada y el equipo de ingeniería está revisando las especificaciones.',
+        data.projectName,
       ]
     );
 
