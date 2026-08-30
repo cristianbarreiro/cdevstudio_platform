@@ -42,7 +42,33 @@ const createRequestSchema = z.object({
 });
 
 const createConvMessageSchema = z.object({
-  content: z.string().min(1).max(5000),
+  content: z.string().optional().default(''),
+  attachment: z
+    .object({
+      url: z.string().min(1),
+      name: z.string().min(1),
+      type: z.string().optional(),
+      size: z.string().optional(),
+    })
+    .optional(),
+});
+
+const requestMeetingSchema = z.object({
+  projectId: z.string().optional(),
+  title: z.string().min(2),
+  description: z.string().optional().default(''),
+  preferredDate: z.string().optional(),
+  durationMinutes: z.number().optional().default(30),
+});
+
+const updateMeetingStatusSchema = z.object({
+  status: z.enum(['requested', 'scheduled', 'completed', 'cancelled']),
+  meetingUrl: z.string().optional(),
+});
+
+const reviewQuoteSchema = z.object({
+  status: z.enum(['approved', 'rejected', 'changes_requested']),
+  feedback: z.string().optional(),
 });
 
 const addParticipantSchema = z.object({
@@ -54,6 +80,60 @@ const createMessageSchema = z.object({
   senderName: z.string().optional(),
   senderRole: z.string().optional(),
   senderAvatar: z.string().optional(),
+});
+
+const createRequirementSchema = z.object({
+  title: z.string().min(1),
+  description: z.string().optional().default(''),
+  acceptanceCriteria: z.string().optional().default(''),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional().default('medium'),
+});
+
+const updateRequirementSchema = z.object({
+  title: z.string().optional(),
+  description: z.string().optional(),
+  acceptanceCriteria: z.string().optional(),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+  status: z.enum(['proposed', 'in_review', 'approved', 'in_development', 'completed', 'rejected']).optional(),
+});
+
+const createSprintSchema = z.object({
+  name: z.string().min(1),
+  goal: z.string().optional().default(''),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+});
+
+const createTaskSchema = z.object({
+  title: z.string().min(1),
+  description: z.string().optional().default(''),
+  sprintId: z.string().optional(),
+  requirementId: z.string().optional(),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional().default('medium'),
+  status: z.enum(['todo', 'in_progress', 'in_review', 'done', 'blocked']).optional().default('todo'),
+  estimatedHours: z.number().optional().default(0),
+  assignedName: z.string().optional(),
+});
+
+const updateTaskSchema = z.object({
+  title: z.string().optional(),
+  description: z.string().optional(),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+  status: z.enum(['todo', 'in_progress', 'in_review', 'done', 'blocked']).optional(),
+  assignedName: z.string().optional(),
+});
+
+const reviewDeliverableSchema = z.object({
+  status: z.enum(['approved', 'changes_requested']),
+  feedback: z.string().optional(),
+});
+
+const createFileSchema = z.object({
+  name: z.string().min(1),
+  fileUrl: z.string().min(1),
+  fileSize: z.string().optional().default('1.5 MB'),
+  fileType: z.string().optional().default('document'),
+  isInternal: z.boolean().optional().default(false),
 });
 
 export class ProjectsController {
@@ -295,7 +375,7 @@ export class ProjectsController {
     try {
       const { id } = req.params;
       const parsed = createConvMessageSchema.parse(req.body);
-      const message = await ProjectsService.createMessage(id, parsed.content, req.user);
+      const message = await ProjectsService.createMessage(id, parsed.content, req.user, parsed.attachment);
 
       // Difundir en tiempo real a la sala WebSocket
       WebSocketService.broadcastToConversation(id, {
@@ -537,6 +617,390 @@ export class ProjectsController {
       res.status(200).json({ updates });
     } catch (error: any) {
       res.status(500).json({ title: 'Error al obtener actualizaciones en vivo', detail: error.message });
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // ── PROJECT HUB CONTROLLERS ─────────────────────────────────────────────────
+  // ════════════════════════════════════════════════════════════════════════════
+
+  static async getProjectHub(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const hubData = await ProjectsService.getProjectHubData(id, req.user);
+      if (!hubData) {
+        res.status(404).json({ title: 'Proyecto no encontrado o sin permisos', status: 404 });
+        return;
+      }
+      res.status(200).json(hubData);
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al obtener Project Hub', detail: error.message });
+    }
+  }
+
+  // Requisitos
+  static async listRequirements(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const requirements = await ProjectsService.getRequirements(id, req.user);
+      res.status(200).json({ requirements });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar requisitos', detail: error.message });
+    }
+  }
+
+  static async createRequirement(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = createRequirementSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de requisito inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const requirement = await ProjectsService.createRequirement(id, validation.data, req.user);
+      if (!requirement) {
+        res.status(404).json({ title: 'Proyecto no encontrado', status: 404 });
+        return;
+      }
+      res.status(201).json({ requirement });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al crear requisito', detail: error.message });
+    }
+  }
+
+  static async updateRequirement(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = updateRequirementSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de actualización inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const { id, reqId } = req.params;
+      const requirement = await ProjectsService.updateRequirement(id, reqId, validation.data, req.user);
+      if (!requirement) {
+        res.status(404).json({ title: 'Requisito no encontrado', status: 404 });
+        return;
+      }
+      res.status(200).json({ requirement });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al actualizar requisito', detail: error.message });
+    }
+  }
+
+  // Sprints y Tareas
+  static async listSprints(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const sprints = await ProjectsService.getSprints(id, req.user);
+      res.status(200).json({ sprints });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar sprints', detail: error.message });
+    }
+  }
+
+  static async listTasks(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const sprintId = req.query.sprintId as string | undefined;
+      const tasks = await ProjectsService.getTasks(id, req.user, sprintId);
+      res.status(200).json({ tasks });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar tareas', detail: error.message });
+    }
+  }
+
+  static async updateTask(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = updateTaskSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de tarea inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const { id, taskId } = req.params;
+      const task = await ProjectsService.updateTask(id, taskId, validation.data, req.user);
+      if (!task) {
+        res.status(404).json({ title: 'Tarea no encontrada', status: 404 });
+        return;
+      }
+      res.status(200).json({ task });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al actualizar tarea', detail: error.message });
+    }
+  }
+
+  // Entregables con Aprobación
+  static async reviewDeliverable(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = reviewDeliverableSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de revisión inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const { delivId } = req.params;
+      const deliverable = await ProjectsService.reviewDeliverable(
+        delivId,
+        validation.data.status,
+        validation.data.feedback,
+        req.user
+      );
+
+      if (!deliverable) {
+        res.status(404).json({ title: 'Entregable no encontrado', status: 404 });
+        return;
+      }
+
+      res.status(200).json({ deliverable });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al revisar entregable', detail: error.message });
+    }
+  }
+
+  // Archivos
+  static async listFiles(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const files = await ProjectsService.getProjectFiles(id, req.user);
+      res.status(200).json({ files });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar archivos', detail: error.message });
+    }
+  }
+
+  static async addFile(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = createFileSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de archivo inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const file = await ProjectsService.addProjectFile(id, validation.data, req.user);
+      if (!file) {
+        res.status(404).json({ title: 'Proyecto no encontrado', status: 404 });
+        return;
+      }
+      res.status(201).json({ file });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al registrar archivo', detail: error.message });
+    }
+  }
+
+  // Actividades y Despliegues
+  static async listActivities(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const activities = await ProjectsService.getProjectActivities(id, req.user);
+      res.status(200).json({ activities });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar actividades', detail: error.message });
+    }
+  }
+
+  static async listDeployments(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const deployments = await ProjectsService.getDeployments(id, req.user);
+      res.status(200).json({ deployments });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar despliegues', detail: error.message });
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // ── CLIENT PORTAL WORKSPACE CONTROLLERS ─────────────────────────────────────
+  // ════════════════════════════════════════════════════════════════════════════
+
+  static async getPortalWorkspace(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const data = await ProjectsService.getPortalWorkspaceData(req.user);
+      res.status(200).json(data);
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al obtener datos del Portal Workspace', detail: error.message });
+    }
+  }
+
+  static async listPortalMeetings(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const projectId = req.query.projectId as string | undefined;
+      const meetings = await ProjectsService.getMeetings(req.user, projectId);
+      res.status(200).json({ meetings });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al consultar reuniones', detail: error.message });
+    }
+  }
+
+  static async requestPortalMeeting(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = requestMeetingSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de reunión inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const meeting = await ProjectsService.requestMeeting(validation.data, req.user);
+      res.status(201).json({ meeting });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al agendar reunión', detail: error.message });
+    }
+  }
+
+  static async updatePortalMeetingStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = updateMeetingStatusSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de estado inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const meeting = await ProjectsService.updateMeetingStatus(id, validation.data.status, req.user, validation.data.meetingUrl);
+      if (!meeting) {
+        res.status(404).json({ title: 'Reunión no encontrada', status: 404 });
+        return;
+      }
+      res.status(200).json({ meeting });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al actualizar estado de reunión', detail: error.message });
+    }
+  }
+
+  static async listPortalQuotes(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const projectId = req.query.projectId as string | undefined;
+      const quotes = await ProjectsService.getQuotes(req.user, projectId);
+      res.status(200).json({ quotes });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar presupuestos', detail: error.message });
+    }
+  }
+
+  static async reviewPortalQuote(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    const validation = reviewQuoteSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ title: 'Datos de revisión de presupuesto inválidos', detail: validation.error.message });
+      return;
+    }
+
+    try {
+      const { id } = req.params;
+      const quote = await ProjectsService.reviewQuote(id, validation.data.status, validation.data.feedback, req.user);
+      if (!quote) {
+        res.status(404).json({ title: 'Presupuesto no encontrado', status: 404 });
+        return;
+      }
+      res.status(200).json({ quote });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al revisar presupuesto', detail: error.message });
+    }
+  }
+
+  static async listPortalInvoices(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) {
+      res.status(401).json({ title: 'No autenticado', status: 401 });
+      return;
+    }
+
+    try {
+      const projectId = req.query.projectId as string | undefined;
+      const invoices = await ProjectsService.getInvoices(req.user, projectId);
+      res.status(200).json({ invoices });
+    } catch (error: any) {
+      res.status(500).json({ title: 'Error al listar facturas', detail: error.message });
     }
   }
 }

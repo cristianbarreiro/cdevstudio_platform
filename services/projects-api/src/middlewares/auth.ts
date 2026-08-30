@@ -5,6 +5,7 @@ import { config } from '../config/env.js';
 export interface UserPayload {
   id: string;
   email: string;
+  name?: string;
   role: 'admin' | 'client' | 'developer';
   clientId?: string;
 }

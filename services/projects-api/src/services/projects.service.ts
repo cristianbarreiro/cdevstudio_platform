@@ -11,6 +11,22 @@ import {
   ConversationParticipant,
   Message,
   ChatMessage,
+  Requirement,
+  Sprint,
+  Task,
+  ProjectFile,
+  ProjectDeployment,
+  ProjectActivity,
+  ProjectHubData,
+  DeliverableStatus,
+  ActionType,
+  PortalMeeting,
+  PortalQuote,
+  PortalInvoice,
+  PortalWorkspaceData,
+  MeetingStatus,
+  QuoteStatus,
+  InvoiceStatus,
 } from '../models/project.model.js';
 import { UserPayload } from '../middlewares/auth.js';
 import { query } from '../../../../database/connection.js';
@@ -203,8 +219,8 @@ export class ProjectsService {
     fileUrl?: string
   ): Promise<Deliverable> {
     const result = await query(
-      `INSERT INTO projects.deliverables (project_id, title, description, file_url, submitted_at)
-       VALUES ($1, $2, $3, $4, NOW())
+      `INSERT INTO projects.deliverables (project_id, title, description, file_url, submitted_at, status, version)
+       VALUES ($1, $2, $3, $4, NOW(), 'submitted', 'v1.0')
        RETURNING *`,
       [projectId, title, description, fileUrl || null]
     );
@@ -215,7 +231,11 @@ export class ProjectsService {
       title: d.title,
       description: d.description,
       fileUrl: d.file_url || undefined,
-      submittedAt: String(d.submitted_at),
+      status: (d.status || 'submitted') as DeliverableStatus,
+      version: d.version || 'v1.0',
+      feedback: d.feedback || undefined,
+      submittedAt: String(d.submitted_at || d.created_at),
+      createdAt: String(d.created_at),
     };
   }
 
@@ -244,7 +264,11 @@ export class ProjectsService {
       title: row.title,
       description: row.description,
       fileUrl: row.file_url || undefined,
+      status: (row.status || 'submitted') as DeliverableStatus,
+      version: row.version || 'v1.0',
+      feedback: row.feedback || undefined,
       submittedAt: String(row.submitted_at || row.created_at),
+      createdAt: String(row.created_at),
     }));
   }
 
@@ -271,7 +295,11 @@ export class ProjectsService {
       title: d.title,
       description: d.description,
       fileUrl: d.file_url || undefined,
+      status: (d.status || 'submitted') as DeliverableStatus,
+      version: d.version || 'v1.0',
+      feedback: d.feedback || undefined,
       submittedAt: String(d.submitted_at || d.created_at),
+      createdAt: String(d.created_at),
     }));
 
     const notes: ProjectNote[] = notesRes.rows.map((n) => ({
@@ -303,6 +331,8 @@ export class ProjectsService {
       budgetUsd: Number(row.budget_usd || 0),
       startDate: row.start_date ? String(row.start_date) : '',
       estimatedEndDate: row.estimated_end_date ? String(row.estimated_end_date) : '',
+      requestId: row.request_id || undefined,
+      githubRepo: row.github_repo || undefined,
       milestones,
       deliverables,
       notes,
@@ -846,6 +876,10 @@ export class ProjectsService {
         senderAvatar: ProjectsService.getAvatarUrl(senderName),
         senderInitials: ProjectsService.getInitials(senderName),
         content: r.content,
+        attachmentUrl: r.attachment_url || undefined,
+        attachmentName: r.attachment_name || undefined,
+        attachmentType: r.attachment_type || undefined,
+        attachmentSize: r.attachment_size || undefined,
         createdAt: String(r.created_at),
         editedAt: r.edited_at ? String(r.edited_at) : undefined,
         deletedAt: r.deleted_at ? String(r.deleted_at) : undefined,
@@ -859,18 +893,19 @@ export class ProjectsService {
   static async createMessage(
     conversationId: string,
     content: string,
-    user: UserPayload
+    user: UserPayload,
+    attachment?: { url: string; name: string; type?: string; size?: string }
   ): Promise<Message> {
     const hasAccess = await ProjectsService.canUserAccessConversation(user, conversationId);
     if (!hasAccess) {
       throw new Error('No tienes autorización para enviar mensajes en esta conversación.');
     }
 
-    if (!content || !content.trim()) {
-      throw new Error('El mensaje no puede estar vacío.');
+    if ((!content || !content.trim()) && !attachment) {
+      throw new Error('El mensaje o adjunto no puede estar vacío.');
     }
 
-    const cleanContent = content.trim();
+    const cleanContent = content ? content.trim() : '';
     if (cleanContent.length > 5000) {
       throw new Error('El mensaje excede el límite permitido de 5000 caracteres.');
     }
@@ -889,10 +924,21 @@ export class ProjectsService {
     }
 
     const result = await query(
-      `INSERT INTO communication.messages (conversation_id, sender_type, admin_id, user_id, content, created_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())
-       RETURNING id, conversation_id, sender_type, admin_id, user_id, content, created_at, edited_at, deleted_at`,
-      [conversationId, senderType, adminId, userId, cleanContent]
+      `INSERT INTO communication.messages
+       (conversation_id, sender_type, admin_id, user_id, content, attachment_url, attachment_name, attachment_type, attachment_size, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+       RETURNING id, conversation_id, sender_type, admin_id, user_id, content, attachment_url, attachment_name, attachment_type, attachment_size, created_at, edited_at, deleted_at`,
+      [
+        conversationId,
+        senderType,
+        adminId,
+        userId,
+        cleanContent,
+        attachment?.url || null,
+        attachment?.name || null,
+        attachment?.type || null,
+        attachment?.size || null,
+      ]
     );
 
     // Actualizar updated_at de la conversación
@@ -1325,6 +1371,10 @@ export class ProjectsService {
       senderAvatar: ProjectsService.getAvatarUrl(senderName),
       senderInitials: ProjectsService.getInitials(senderName),
       content: r.content,
+      attachmentUrl: r.attachment_url || undefined,
+      attachmentName: r.attachment_name || undefined,
+      attachmentType: r.attachment_type || undefined,
+      attachmentSize: r.attachment_size || undefined,
       createdAt: String(r.created_at),
       editedAt: r.edited_at ? String(r.edited_at) : undefined,
       deletedAt: r.deleted_at ? String(r.deleted_at) : undefined,
@@ -1423,5 +1473,1031 @@ export class ProjectsService {
     } else {
       await query('UPDATE projects.notifications SET read = true');
     }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // ── PROJECT HUB APIS & METHODS ──────────────────────────────────────────────
+  // ════════════════════════════════════════════════════════════════════════════
+
+  static async getProjectHubData(projectId: string, user: UserPayload): Promise<ProjectHubData | null> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return null;
+
+    const isClient = user.role === 'client';
+
+    // Queries paralelas para el HUB
+    const [
+      reqsRes,
+      sprintsRes,
+      tasksRes,
+      filesRes,
+      deploymentsRes,
+      activitiesRes,
+      convRes,
+      requestRes
+    ] = await Promise.all([
+      query('SELECT * FROM projects.requirements WHERE project_id = $1 ORDER BY created_at ASC', [projectId]),
+      query('SELECT * FROM projects.sprints WHERE project_id = $1 ORDER BY sprint_number ASC', [projectId]),
+      query('SELECT * FROM projects.tasks WHERE project_id = $1 ORDER BY created_at ASC', [projectId]),
+      isClient
+        ? query('SELECT * FROM projects.project_files WHERE project_id = $1 AND is_internal = false ORDER BY created_at DESC', [projectId])
+        : query('SELECT * FROM projects.project_files WHERE project_id = $1 ORDER BY created_at DESC', [projectId]),
+      query('SELECT * FROM projects.project_deployments WHERE project_id = $1 ORDER BY created_at ASC', [projectId]),
+      query('SELECT * FROM projects.project_activities WHERE project_id = $1 ORDER BY created_at DESC LIMIT 30', [projectId]),
+      query('SELECT id FROM communication.conversations WHERE project_id = $1 LIMIT 1', [projectId]),
+      project.requestId
+        ? query('SELECT * FROM projects.project_requests WHERE id = $1', [project.requestId])
+        : Promise.resolve({ rows: [] }),
+    ]);
+
+    const requirements: Requirement[] = reqsRes.rows.map((r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      title: r.title,
+      description: r.description || '',
+      acceptanceCriteria: r.acceptance_criteria || '',
+      priority: r.priority,
+      status: r.status,
+      createdBy: r.created_by || undefined,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+
+    const tasks: Task[] = tasksRes.rows.map((t) => ({
+      id: t.id,
+      projectId: t.project_id,
+      sprintId: t.sprint_id || undefined,
+      requirementId: t.requirement_id || undefined,
+      assignedTo: t.assigned_to || undefined,
+      assignedName: t.assigned_name || undefined,
+      title: t.title,
+      description: t.description || '',
+      status: t.status,
+      priority: t.priority,
+      estimatedHours: t.estimated_hours ? Number(t.estimated_hours) : 0,
+      createdAt: String(t.created_at),
+      updatedAt: String(t.updated_at),
+    }));
+
+    const sprints: Sprint[] = sprintsRes.rows.map((s) => {
+      const sprintTasks = tasks.filter((t) => t.sprintId === s.id);
+      const doneCount = sprintTasks.filter((t) => t.status === 'done').length;
+      const progress = sprintTasks.length > 0 ? Math.round((doneCount / sprintTasks.length) * 100) : 0;
+
+      return {
+        id: s.id,
+        projectId: s.project_id,
+        sprintNumber: Number(s.sprint_number),
+        name: s.name,
+        goal: s.goal || '',
+        status: s.status,
+        startDate: s.start_date ? String(s.start_date) : undefined,
+        endDate: s.end_date ? String(s.end_date) : undefined,
+        tasks: sprintTasks,
+        progressPercentage: progress,
+        createdAt: String(s.created_at),
+      };
+    });
+
+    const currentSprint = sprints.find((s) => s.status === 'active') || sprints[0] || null;
+
+    const files: ProjectFile[] = filesRes.rows.map((f) => ({
+      id: f.id,
+      projectId: f.project_id,
+      uploaderId: f.uploader_id || undefined,
+      uploaderName: f.uploader_name || 'CDEV Studio',
+      name: f.name,
+      fileUrl: f.file_url,
+      fileSize: f.file_size || '1 MB',
+      fileType: f.file_type || 'document',
+      isInternal: Boolean(f.is_internal),
+      createdAt: String(f.created_at),
+    }));
+
+    const deployments: ProjectDeployment[] = deploymentsRes.rows.map((dp) => ({
+      id: dp.id,
+      projectId: dp.project_id,
+      environment: dp.environment,
+      status: dp.status,
+      url: dp.url,
+      version: dp.version || 'v1.0.0',
+      lastDeployedAt: String(dp.last_deployed_at || dp.created_at),
+      createdAt: String(dp.created_at),
+    }));
+
+    const activities: ProjectActivity[] = activitiesRes.rows.map((a) => ({
+      id: a.id,
+      projectId: a.project_id,
+      actorId: a.actor_id || undefined,
+      actorName: a.actor_name || 'Sistema',
+      actorRole: a.actor_role || 'Developer',
+      actionType: a.action_type,
+      description: a.description,
+      createdAt: String(a.created_at),
+    }));
+
+    const taskStats = {
+      total: tasks.length,
+      todo: tasks.filter((t) => t.status === 'todo').length,
+      inProgress: tasks.filter((t) => t.status === 'in_progress').length,
+      inReview: tasks.filter((t) => t.status === 'in_review').length,
+      done: tasks.filter((t) => t.status === 'done').length,
+      blocked: tasks.filter((t) => t.status === 'blocked').length,
+    };
+
+    const nextMilestone = project.milestones.find((m) => !m.completed) || project.milestones[0] || null;
+
+    let originalRequest: ProjectRequest | null = null;
+    if (requestRes.rows.length > 0) {
+      const rq = requestRes.rows[0];
+      originalRequest = {
+        id: rq.id,
+        clientId: rq.client_id,
+        userId: rq.user_id || undefined,
+        projectName: rq.project_name,
+        challenge: rq.challenge || '',
+        category: rq.category || 'web',
+        budgetRange: Number(rq.budget_range || 50),
+        estimatedTimeline: rq.estimated_timeline || '1-3 Months',
+        clientName: rq.client_name,
+        clientEmail: rq.client_email,
+        status: rq.status,
+        createdAt: String(rq.created_at),
+        updatedAt: String(rq.updated_at),
+      };
+    }
+
+    const conversationId = convRes.rows.length > 0 ? convRes.rows[0].id : null;
+
+    return {
+      project,
+      currentSprint,
+      nextMilestone,
+      taskStats,
+      requirements,
+      sprints,
+      tasks,
+      deliverables: project.deliverables,
+      files,
+      members: project.members,
+      deployments,
+      activities,
+      originalRequest,
+      conversationId,
+    };
+  }
+
+  // ── Requisitos ─────────────────────────────────────────────────────────────
+
+  static async getRequirements(projectId: string, user: UserPayload): Promise<Requirement[]> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return [];
+
+    const res = await query('SELECT * FROM projects.requirements WHERE project_id = $1 ORDER BY created_at ASC', [projectId]);
+    return res.rows.map((r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      title: r.title,
+      description: r.description || '',
+      acceptanceCriteria: r.acceptance_criteria || '',
+      priority: r.priority,
+      status: r.status,
+      createdBy: r.created_by || undefined,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  static async createRequirement(
+    projectId: string,
+    data: {
+      title: string;
+      description?: string;
+      acceptanceCriteria?: string;
+      priority?: 'low' | 'medium' | 'high' | 'critical';
+    },
+    user: UserPayload
+  ): Promise<Requirement | null> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return null;
+
+    const initialStatus = user.role === 'client' ? 'proposed' : 'approved';
+
+    const res = await query(
+      `INSERT INTO projects.requirements
+       (project_id, title, description, acceptance_criteria, priority, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [
+        projectId,
+        data.title,
+        data.description || '',
+        data.acceptanceCriteria || '',
+        data.priority || 'medium',
+        initialStatus,
+        user.id || null,
+      ]
+    );
+
+    const r = res.rows[0];
+
+    // Log Activity
+    await ProjectsService.logActivity(
+      projectId,
+      user.name || (user.role === 'client' ? 'Cliente' : 'Team CDEV'),
+      user.role === 'client' ? 'Product Owner' : 'Tech Lead',
+      'requirement_added',
+      `Nuevo requisito registrado: "${data.title}"`,
+      user.id
+    );
+
+    return {
+      id: r.id,
+      projectId: r.project_id,
+      title: r.title,
+      description: r.description,
+      acceptanceCriteria: r.acceptance_criteria,
+      priority: r.priority,
+      status: r.status,
+      createdBy: r.created_by || undefined,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  static async updateRequirement(
+    projectId: string,
+    reqId: string,
+    data: Partial<Requirement>,
+    user: UserPayload
+  ): Promise<Requirement | null> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return null;
+
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    let idx = 1;
+
+    if (data.title !== undefined) {
+      setClauses.push(`title = $${idx++}`);
+      values.push(data.title);
+    }
+    if (data.description !== undefined) {
+      setClauses.push(`description = $${idx++}`);
+      values.push(data.description);
+    }
+    if (data.acceptanceCriteria !== undefined) {
+      setClauses.push(`acceptance_criteria = $${idx++}`);
+      values.push(data.acceptanceCriteria);
+    }
+    if (data.priority !== undefined) {
+      setClauses.push(`priority = $${idx++}`);
+      values.push(data.priority);
+    }
+    if (data.status !== undefined) {
+      setClauses.push(`status = $${idx++}`);
+      values.push(data.status);
+    }
+
+    if (setClauses.length === 0) return null;
+
+    setClauses.push(`updated_at = NOW()`);
+    values.push(reqId, projectId);
+
+    const res = await query(
+      `UPDATE projects.requirements SET ${setClauses.join(', ')}
+       WHERE id = $${idx++} AND project_id = $${idx}
+       RETURNING *`,
+      values
+    );
+
+    if (res.rows.length === 0) return null;
+    const r = res.rows[0];
+
+    return {
+      id: r.id,
+      projectId: r.project_id,
+      title: r.title,
+      description: r.description,
+      acceptanceCriteria: r.acceptance_criteria,
+      priority: r.priority,
+      status: r.status,
+      createdBy: r.created_by || undefined,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  // ── Sprints y Tareas ───────────────────────────────────────────────────────
+
+  static async getSprints(projectId: string, user: UserPayload): Promise<Sprint[]> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return [];
+
+    const sprintsRes = await query('SELECT * FROM projects.sprints WHERE project_id = $1 ORDER BY sprint_number ASC', [projectId]);
+    const tasksRes = await query('SELECT * FROM projects.tasks WHERE project_id = $1', [projectId]);
+
+    const tasks = tasksRes.rows.map((t) => ({
+      id: t.id,
+      projectId: t.project_id,
+      sprintId: t.sprint_id || undefined,
+      requirementId: t.requirement_id || undefined,
+      assignedTo: t.assigned_to || undefined,
+      assignedName: t.assigned_name || undefined,
+      title: t.title,
+      description: t.description || '',
+      status: t.status,
+      priority: t.priority,
+      estimatedHours: t.estimated_hours ? Number(t.estimated_hours) : 0,
+      createdAt: String(t.created_at),
+      updatedAt: String(t.updated_at),
+    }));
+
+    return sprintsRes.rows.map((s) => {
+      const sTasks = tasks.filter((t) => t.sprintId === s.id);
+      const doneCount = sTasks.filter((t) => t.status === 'done').length;
+      const progress = sTasks.length > 0 ? Math.round((doneCount / sTasks.length) * 100) : 0;
+
+      return {
+        id: s.id,
+        projectId: s.project_id,
+        sprintNumber: Number(s.sprint_number),
+        name: s.name,
+        goal: s.goal || '',
+        status: s.status,
+        startDate: s.start_date ? String(s.start_date) : undefined,
+        endDate: s.end_date ? String(s.end_date) : undefined,
+        tasks: sTasks,
+        progressPercentage: progress,
+        createdAt: String(s.created_at),
+      };
+    });
+  }
+
+  static async getTasks(projectId: string, user: UserPayload, sprintId?: string): Promise<Task[]> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return [];
+
+    let sql = 'SELECT * FROM projects.tasks WHERE project_id = $1';
+    const params: any[] = [projectId];
+    if (sprintId) {
+      sql += ' AND sprint_id = $2';
+      params.push(sprintId);
+    }
+    sql += ' ORDER BY created_at ASC';
+
+    const res = await query(sql, params);
+    return res.rows.map((t) => ({
+      id: t.id,
+      projectId: t.project_id,
+      sprintId: t.sprint_id || undefined,
+      requirementId: t.requirement_id || undefined,
+      assignedTo: t.assigned_to || undefined,
+      assignedName: t.assigned_name || undefined,
+      title: t.title,
+      description: t.description || '',
+      status: t.status,
+      priority: t.priority,
+      estimatedHours: t.estimated_hours ? Number(t.estimated_hours) : 0,
+      createdAt: String(t.created_at),
+      updatedAt: String(t.updated_at),
+    }));
+  }
+
+  static async updateTask(
+    projectId: string,
+    taskId: string,
+    data: Partial<Task>,
+    user: UserPayload
+  ): Promise<Task | null> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return null;
+
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    let idx = 1;
+
+    if (data.status !== undefined) {
+      setClauses.push(`status = $${idx++}`);
+      values.push(data.status);
+    }
+    if (data.title !== undefined) {
+      setClauses.push(`title = $${idx++}`);
+      values.push(data.title);
+    }
+    if (data.description !== undefined) {
+      setClauses.push(`description = $${idx++}`);
+      values.push(data.description);
+    }
+    if (data.priority !== undefined) {
+      setClauses.push(`priority = $${idx++}`);
+      values.push(data.priority);
+    }
+    if (data.assignedName !== undefined) {
+      setClauses.push(`assigned_name = $${idx++}`);
+      values.push(data.assignedName);
+    }
+
+    if (setClauses.length === 0) return null;
+
+    setClauses.push(`updated_at = NOW()`);
+    values.push(taskId, projectId);
+
+    const res = await query(
+      `UPDATE projects.tasks SET ${setClauses.join(', ')}
+       WHERE id = $${idx++} AND project_id = $${idx}
+       RETURNING *`,
+      values
+    );
+
+    if (res.rows.length === 0) return null;
+    const t = res.rows[0];
+
+    if (data.status === 'done') {
+      await ProjectsService.logActivity(
+        projectId,
+        user.name || 'Developer',
+        'Developer',
+        'task_completed',
+        `Tarea completada: "${t.title}"`,
+        user.id
+      );
+    }
+
+    return {
+      id: t.id,
+      projectId: t.project_id,
+      sprintId: t.sprint_id || undefined,
+      requirementId: t.requirement_id || undefined,
+      assignedTo: t.assigned_to || undefined,
+      assignedName: t.assigned_name || undefined,
+      title: t.title,
+      description: t.description || '',
+      status: t.status,
+      priority: t.priority,
+      estimatedHours: t.estimated_hours ? Number(t.estimated_hours) : 0,
+      createdAt: String(t.created_at),
+      updatedAt: String(t.updated_at),
+    };
+  }
+
+  // ── Entregables con Aprobación ─────────────────────────────────────────────
+
+  static async reviewDeliverable(
+    deliverableId: string,
+    status: DeliverableStatus,
+    feedback: string | undefined,
+    user: UserPayload
+  ): Promise<Deliverable | null> {
+    const res = await query(
+      `UPDATE projects.deliverables
+       SET status = $1, feedback = $2
+       WHERE id = $3
+       RETURNING *`,
+      [status, feedback || null, deliverableId]
+    );
+
+    if (res.rows.length === 0) return null;
+    const d = res.rows[0];
+
+    const action = status === 'approved' ? 'deliverable_approved' : 'deliverable_changes_requested';
+    const actionDesc =
+      status === 'approved'
+        ? `Entregable "${d.title}" (${d.version}) aprobado formalmente por el cliente.`
+        : `Cambios solicitados en el entregable "${d.title}" (${d.version}): ${feedback || 'Revisión requerida'}`;
+
+    await ProjectsService.logActivity(
+      d.project_id,
+      user.name || 'Cliente',
+      user.role === 'client' ? 'Product Owner' : 'Admin',
+      action,
+      actionDesc,
+      user.id
+    );
+
+    return {
+      id: d.id,
+      projectId: d.project_id,
+      title: d.title,
+      description: d.description,
+      fileUrl: d.file_url || undefined,
+      status: d.status as DeliverableStatus,
+      version: d.version || 'v1.0',
+      feedback: d.feedback || undefined,
+      submittedAt: String(d.submitted_at || d.created_at),
+      createdAt: String(d.created_at),
+    };
+  }
+
+  // ── Archivos del Proyecto ──────────────────────────────────────────────────
+
+  static async getProjectFiles(projectId: string, user: UserPayload): Promise<ProjectFile[]> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return [];
+
+    const isClient = user.role === 'client';
+    const sql = isClient
+      ? 'SELECT * FROM projects.project_files WHERE project_id = $1 AND is_internal = false ORDER BY created_at DESC'
+      : 'SELECT * FROM projects.project_files WHERE project_id = $1 ORDER BY created_at DESC';
+
+    const res = await query(sql, [projectId]);
+    return res.rows.map((f) => ({
+      id: f.id,
+      projectId: f.project_id,
+      uploaderId: f.uploader_id || undefined,
+      uploaderName: f.uploader_name || 'CDEV Studio',
+      name: f.name,
+      fileUrl: f.file_url,
+      fileSize: f.file_size || '1 MB',
+      fileType: f.file_type || 'document',
+      isInternal: Boolean(f.is_internal),
+      createdAt: String(f.created_at),
+    }));
+  }
+
+  static async addProjectFile(
+    projectId: string,
+    data: {
+      name: string;
+      fileUrl: string;
+      fileSize?: string;
+      fileType?: string;
+      isInternal?: boolean;
+    },
+    user: UserPayload
+  ): Promise<ProjectFile | null> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return null;
+
+    const uploaderName = user.name || (user.role === 'client' ? 'Cliente' : 'CDEV Studio');
+    const isInternal = user.role === 'client' ? false : Boolean(data.isInternal);
+
+    const res = await query(
+      `INSERT INTO projects.project_files
+       (project_id, uploader_id, uploader_name, name, file_url, file_size, file_type, is_internal)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [
+        projectId,
+        user.id || null,
+        uploaderName,
+        data.name,
+        data.fileUrl,
+        data.fileSize || '1.5 MB',
+        data.fileType || 'document',
+        isInternal,
+      ]
+    );
+
+    const f = res.rows[0];
+
+    await ProjectsService.logActivity(
+      projectId,
+      uploaderName,
+      user.role === 'client' ? 'Product Owner' : 'Developer',
+      'file_uploaded',
+      `Nuevo archivo compartido: "${data.name}"`,
+      user.id
+    );
+
+    return {
+      id: f.id,
+      projectId: f.project_id,
+      uploaderId: f.uploader_id || undefined,
+      uploaderName: f.uploader_name,
+      name: f.name,
+      fileUrl: f.file_url,
+      fileSize: f.file_size,
+      fileType: f.file_type,
+      isInternal: Boolean(f.is_internal),
+      createdAt: String(f.created_at),
+    };
+  }
+
+  // ── Despliegues y Actividades ──────────────────────────────────────────────
+
+  static async getDeployments(projectId: string, user: UserPayload): Promise<ProjectDeployment[]> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return [];
+
+    const res = await query('SELECT * FROM projects.project_deployments WHERE project_id = $1 ORDER BY created_at ASC', [projectId]);
+    return res.rows.map((dp) => ({
+      id: dp.id,
+      projectId: dp.project_id,
+      environment: dp.environment,
+      status: dp.status,
+      url: dp.url,
+      version: dp.version || 'v1.0.0',
+      lastDeployedAt: String(dp.last_deployed_at || dp.created_at),
+      createdAt: String(dp.created_at),
+    }));
+  }
+
+  static async getProjectActivities(projectId: string, user: UserPayload): Promise<ProjectActivity[]> {
+    const project = await ProjectsService.getProjectById(projectId, user);
+    if (!project) return [];
+
+    const res = await query('SELECT * FROM projects.project_activities WHERE project_id = $1 ORDER BY created_at DESC LIMIT 50', [projectId]);
+    return res.rows.map((a) => ({
+      id: a.id,
+      projectId: a.project_id,
+      actorId: a.actor_id || undefined,
+      actorName: a.actor_name || 'Sistema',
+      actorRole: a.actor_role || 'Developer',
+      actionType: a.action_type,
+      description: a.description,
+      createdAt: String(a.created_at),
+    }));
+  }
+
+  static async logActivity(
+    projectId: string,
+    actorName: string,
+    actorRole: string,
+    actionType: ActionType,
+    description: string,
+    actorId?: string
+  ): Promise<void> {
+    try {
+      await query(
+        `INSERT INTO projects.project_activities
+         (project_id, actor_id, actor_name, actor_role, action_type, description)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [projectId, actorId || null, actorName, actorRole, actionType, description]
+      );
+    } catch (err) {
+      console.error('Error logging activity:', err);
+    }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // ── CLIENT PORTAL WORKSPACE & COLLABORATION METHODS ─────────────────────────
+  // ════════════════════════════════════════════════════════════════════════════
+
+  static async getPortalWorkspaceData(user: UserPayload): Promise<PortalWorkspaceData> {
+    const isClient = user.role === 'client';
+    const clientId = await ProjectsService.resolveClientId(user);
+
+    // 1. Obtener datos de la empresa cliente
+    const compRes = await query('SELECT id, company_name, contact_person FROM clients.companies WHERE id = $1', [clientId]);
+    const company = compRes.rows[0] || { id: clientId, company_name: 'Cliente CDev Studio' };
+
+    // 2. Obtener conversaciones y conteo de no leídos para el usuario
+    const userProjects = await ProjectsService.getProjectsForUser(user);
+    const projectIds = userProjects.map((p) => p.id);
+
+    const conversations: Conversation[] = [];
+    if (projectIds.length > 0) {
+      for (const p of userProjects) {
+        try {
+          const conv = await ProjectsService.getOrCreateProjectConversation(p.id, user);
+          conversations.push(conv);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    // 3. Obtener reuniones programadas
+    const meetings = await ProjectsService.getMeetings(user);
+
+    // 4. Obtener presupuestos/propuestas
+    const quotes = await ProjectsService.getQuotes(user);
+
+    // 5. Obtener facturas
+    const invoices = await ProjectsService.getInvoices(user);
+
+    // 6. Obtener archivos compartidos
+    let filesSql = `
+      SELECT pf.*, p.name as project_name
+      FROM projects.project_files pf
+      JOIN projects.projects p ON pf.project_id = p.id
+    `;
+    const filesParams: any[] = [];
+    if (isClient) {
+      filesSql += ` WHERE p.client_id = $1 AND pf.is_internal = false ORDER BY pf.created_at DESC LIMIT 20`;
+      filesParams.push(clientId);
+    } else {
+      filesSql += ` ORDER BY pf.created_at DESC LIMIT 20`;
+    }
+    const filesRes = await query(filesSql, filesParams);
+    const sharedFiles: ProjectFile[] = filesRes.rows.map((f) => ({
+      id: f.id,
+      projectId: f.project_id,
+      uploaderId: f.uploader_id || undefined,
+      uploaderName: f.uploader_name || 'CDev Studio',
+      name: f.name,
+      fileUrl: f.file_url,
+      fileSize: f.file_size || '1.0 MB',
+      fileType: f.file_type || 'document',
+      isInternal: Boolean(f.is_internal),
+      createdAt: String(f.created_at),
+    }));
+
+    // 7. Notificaciones recientes
+    const notifications = await ProjectsService.getNotifications(user);
+
+    // 8. Estadísticas
+    const unreadMessagesCount = conversations.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
+    const pendingQuotesCount = quotes.filter((q) => q.status === 'pending_approval').length;
+    const upcomingMeetingsCount = meetings.filter((m) => m.status === 'scheduled').length;
+
+    return {
+      client: {
+        id: company.id,
+        companyName: company.company_name,
+        contactName: company.contact_person?.name || user.name || 'Cliente',
+        email: user.email,
+      },
+      conversations,
+      upcomingMeetings: meetings,
+      quotes,
+      invoices,
+      sharedFiles,
+      recentNotifications: notifications.slice(0, 10),
+      stats: {
+        activeProjectsCount: userProjects.filter((p) => p.status !== 'archived' && p.status !== 'completed').length,
+        unreadMessagesCount,
+        pendingQuotesCount,
+        upcomingMeetingsCount,
+        sharedFilesCount: sharedFiles.length,
+      },
+    };
+  }
+
+  // ── Reuniones (Meetings) ───────────────────────────────────────────────────
+
+  static async getMeetings(user: UserPayload, projectId?: string): Promise<PortalMeeting[]> {
+    let whereClause = '';
+    const params: any[] = [];
+
+    if (user.role === 'client') {
+      const clientId = await ProjectsService.resolveClientId(user);
+      whereClause = 'WHERE m.client_id = $1';
+      params.push(clientId);
+    }
+
+    if (projectId) {
+      params.push(projectId);
+      whereClause += whereClause ? ` AND m.project_id = $${params.length}` : `WHERE m.project_id = $${params.length}`;
+    }
+
+    const sql = `
+      SELECT m.*, p.name as project_name
+      FROM communication.meetings m
+      LEFT JOIN projects.projects p ON m.project_id = p.id
+      ${whereClause}
+      ORDER BY m.scheduled_at ASC NULLS LAST, m.created_at DESC
+    `;
+
+    const res = await query(sql, params);
+    return res.rows.map((r) => ({
+      id: r.id,
+      projectId: r.project_id || undefined,
+      projectName: r.project_name || undefined,
+      clientId: r.client_id,
+      title: r.title,
+      description: r.description || '',
+      meetingUrl: r.meeting_url || undefined,
+      status: r.status as MeetingStatus,
+      scheduledAt: r.scheduled_at ? String(r.scheduled_at) : undefined,
+      durationMinutes: Number(r.duration_minutes || 30),
+      hostName: r.host_name || 'CDev Studio Lead',
+      createdBy: r.created_by || undefined,
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  static async requestMeeting(
+    data: {
+      projectId?: string;
+      title: string;
+      description?: string;
+      preferredDate?: string;
+      durationMinutes?: number;
+    },
+    user: UserPayload
+  ): Promise<PortalMeeting> {
+    const clientId = await ProjectsService.resolveClientId(user);
+
+    let targetProjectId = data.projectId;
+    if (!targetProjectId) {
+      const projects = await ProjectsService.getProjectsForUser(user);
+      if (projects.length > 0) targetProjectId = projects[0].id;
+    }
+
+    const duration = data.durationMinutes || 30;
+    const scheduledAt = data.preferredDate ? new Date(data.preferredDate).toISOString() : new Date(Date.now() + 48 * 3600000).toISOString();
+    const meetingUrl = `https://meet.google.com/cdev-${Math.random().toString(36).substring(2, 8)}`;
+
+    const res = await query(
+      `INSERT INTO communication.meetings
+       (project_id, client_id, title, description, meeting_url, status, scheduled_at, duration_minutes, host_name, created_by)
+       VALUES ($1, $2, $3, $4, $5, 'requested', $6, $7, 'CDev Studio Lead', $8)
+       RETURNING *`,
+      [
+        targetProjectId || null,
+        clientId,
+        data.title,
+        data.description || '',
+        meetingUrl,
+        scheduledAt,
+        duration,
+        user.id || null,
+      ]
+    );
+
+    const r = res.rows[0];
+
+    // Registrar notificación para el cliente
+    await query(
+      `INSERT INTO projects.notifications (client_id, user_id, title, description, category)
+       VALUES ($1, $2, 'Reunión Solicitada', $3, 'update')`,
+      [clientId, user.id || null, `Se ha solicitado la reunión: "${data.title}"`]
+    );
+
+    return {
+      id: r.id,
+      projectId: r.project_id || undefined,
+      clientId: r.client_id,
+      title: r.title,
+      description: r.description || '',
+      meetingUrl: r.meeting_url || undefined,
+      status: r.status as MeetingStatus,
+      scheduledAt: r.scheduled_at ? String(r.scheduled_at) : undefined,
+      durationMinutes: Number(r.duration_minutes || 30),
+      hostName: r.host_name || 'CDev Studio Lead',
+      createdBy: r.created_by || undefined,
+      createdAt: String(r.created_at),
+    };
+  }
+
+  static async updateMeetingStatus(
+    meetingId: string,
+    status: MeetingStatus,
+    user: UserPayload,
+    meetingUrl?: string
+  ): Promise<PortalMeeting | null> {
+    const res = await query(
+      `UPDATE communication.meetings
+       SET status = $1, meeting_url = COALESCE($2, meeting_url)
+       WHERE id = $3
+       RETURNING *`,
+      [status, meetingUrl || null, meetingId]
+    );
+
+    if (res.rows.length === 0) return null;
+    const r = res.rows[0];
+
+    return {
+      id: r.id,
+      projectId: r.project_id || undefined,
+      clientId: r.client_id,
+      title: r.title,
+      description: r.description || '',
+      meetingUrl: r.meeting_url || undefined,
+      status: r.status as MeetingStatus,
+      scheduledAt: r.scheduled_at ? String(r.scheduled_at) : undefined,
+      durationMinutes: Number(r.duration_minutes || 30),
+      hostName: r.host_name || 'CDev Studio Lead',
+      createdBy: r.created_by || undefined,
+      createdAt: String(r.created_at),
+    };
+  }
+
+  // ── Presupuestos / Propuestas (Quotes) ──────────────────────────────────────
+
+  static async getQuotes(user: UserPayload, projectId?: string): Promise<PortalQuote[]> {
+    let whereClause = '';
+    const params: any[] = [];
+
+    if (user.role === 'client') {
+      const clientId = await ProjectsService.resolveClientId(user);
+      whereClause = 'WHERE q.client_id = $1';
+      params.push(clientId);
+    }
+
+    if (projectId) {
+      params.push(projectId);
+      whereClause += whereClause ? ` AND q.project_id = $${params.length}` : `WHERE q.project_id = $${params.length}`;
+    }
+
+    const sql = `
+      SELECT q.*, p.name as project_name
+      FROM projects.quotes q
+      LEFT JOIN projects.projects p ON q.project_id = p.id
+      ${whereClause}
+      ORDER BY q.created_at DESC
+    `;
+
+    const res = await query(sql, params);
+    return res.rows.map((r) => ({
+      id: r.id,
+      projectId: r.project_id || undefined,
+      projectName: r.project_name || undefined,
+      clientId: r.client_id,
+      quoteNumber: r.quote_number,
+      title: r.title,
+      description: r.description || '',
+      amount: Number(r.amount || 0),
+      currency: r.currency || 'USD',
+      status: r.status as QuoteStatus,
+      validUntil: r.valid_until ? String(r.valid_until).split('T')[0] : undefined,
+      feedback: r.feedback || undefined,
+      approvedAt: r.approved_at ? String(r.approved_at) : undefined,
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  static async reviewQuote(
+    quoteId: string,
+    status: QuoteStatus,
+    feedback: string | undefined,
+    user: UserPayload
+  ): Promise<PortalQuote | null> {
+    const approvedAt = status === 'approved' ? 'NOW()' : 'NULL';
+
+    const res = await query(
+      `UPDATE projects.quotes
+       SET status = $1, feedback = $2, approved_at = ${status === 'approved' ? 'NOW()' : 'NULL'}
+       WHERE id = $3
+       RETURNING *`,
+      [status, feedback || null, quoteId]
+    );
+
+    if (res.rows.length === 0) return null;
+    const r = res.rows[0];
+
+    // Log Activity si está vinculado a un proyecto
+    if (r.project_id) {
+      await ProjectsService.logActivity(
+        r.project_id,
+        user.name || 'Cliente',
+        user.role === 'client' ? 'Product Owner' : 'Admin',
+        'status_changed',
+        `Presupuesto ${r.quote_number} ${status === 'approved' ? 'aprobado por el cliente' : 'actualizado: ' + status}`,
+        user.id
+      );
+    }
+
+    return {
+      id: r.id,
+      projectId: r.project_id || undefined,
+      clientId: r.client_id,
+      quoteNumber: r.quote_number,
+      title: r.title,
+      description: r.description || '',
+      amount: Number(r.amount || 0),
+      currency: r.currency || 'USD',
+      status: r.status as QuoteStatus,
+      validUntil: r.valid_until ? String(r.valid_until).split('T')[0] : undefined,
+      feedback: r.feedback || undefined,
+      approvedAt: r.approved_at ? String(r.approved_at) : undefined,
+      createdAt: String(r.created_at),
+    };
+  }
+
+  // ── Facturas (Invoices) ────────────────────────────────────────────────────
+
+  static async getInvoices(user: UserPayload, projectId?: string): Promise<PortalInvoice[]> {
+    let whereClause = '';
+    const params: any[] = [];
+
+    if (user.role === 'client') {
+      const clientId = await ProjectsService.resolveClientId(user);
+      whereClause = 'WHERE i.client_id = $1';
+      params.push(clientId);
+    }
+
+    if (projectId) {
+      params.push(projectId);
+      whereClause += whereClause ? ` AND i.project_id = $${params.length}` : `WHERE i.project_id = $${params.length}`;
+    }
+
+    const sql = `
+      SELECT i.*, p.name as project_name
+      FROM projects.invoices i
+      LEFT JOIN projects.projects p ON i.project_id = p.id
+      ${whereClause}
+      ORDER BY i.created_at DESC
+    `;
+
+    const res = await query(sql, params);
+    return res.rows.map((r) => ({
+      id: r.id,
+      projectId: r.project_id || undefined,
+      projectName: r.project_name || undefined,
+      clientId: r.client_id,
+      invoiceNumber: r.invoice_number,
+      title: r.title,
+      amount: Number(r.amount || 0),
+      currency: r.currency || 'USD',
+      status: r.status as InvoiceStatus,
+      dueDate: r.due_date ? String(r.due_date).split('T')[0] : undefined,
+      paidAt: r.paid_at ? String(r.paid_at) : undefined,
+      pdfUrl: r.pdf_url || undefined,
+      notes: r.notes || undefined,
+      createdAt: String(r.created_at),
+    }));
   }
 }

@@ -267,3 +267,97 @@ CREATE TABLE communication.messages (
 CREATE INDEX idx_messages_conversation_created ON communication.messages (conversation_id, created_at ASC);
 CREATE INDEX idx_messages_conversation_id ON communication.messages (conversation_id, id);
 
+-- ── ESQUEMA: projects (PROJECT HUB EXTENSIONS - Migración 015) ────────────────
+
+CREATE TABLE projects.requirements (
+  id                  UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id          UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  title               VARCHAR(255)  NOT NULL,
+  description         TEXT          NOT NULL DEFAULT '',
+  acceptance_criteria TEXT          NOT NULL DEFAULT '',
+  priority            VARCHAR(20)   NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
+  status              VARCHAR(30)   NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'in_review', 'approved', 'in_development', 'completed', 'rejected')),
+  created_by          UUID          NULL,
+  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_requirements_project_id ON projects.requirements (project_id);
+CREATE INDEX idx_requirements_status ON projects.requirements (status);
+
+CREATE TABLE projects.sprints (
+  id                  UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id          UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  sprint_number       INT           NOT NULL,
+  name                VARCHAR(100)  NOT NULL,
+  goal                TEXT          NOT NULL DEFAULT '',
+  status              VARCHAR(20)   NOT NULL DEFAULT 'planning' CHECK (status IN ('planning', 'active', 'completed')),
+  start_date          DATE          NULL,
+  end_date            DATE          NULL,
+  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_sprints_project_id ON projects.sprints (project_id);
+
+CREATE TABLE projects.tasks (
+  id                  UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id          UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  sprint_id           UUID          NULL REFERENCES projects.sprints(id) ON DELETE SET NULL,
+  requirement_id      UUID          NULL REFERENCES projects.requirements(id) ON DELETE SET NULL,
+  assigned_to         UUID          NULL,
+  assigned_name       VARCHAR(100)  NULL,
+  title               VARCHAR(255)  NOT NULL,
+  description         TEXT          NOT NULL DEFAULT '',
+  status              VARCHAR(20)   NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'in_review', 'done', 'blocked')),
+  priority            VARCHAR(20)   NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
+  estimated_hours     NUMERIC(5,2)  NULL DEFAULT 0,
+  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_tasks_project_id ON projects.tasks (project_id);
+CREATE INDEX idx_tasks_sprint_id ON projects.tasks (sprint_id);
+CREATE INDEX idx_tasks_status ON projects.tasks (status);
+
+CREATE TABLE projects.project_files (
+  id                  UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id          UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  uploader_id         UUID          NULL,
+  uploader_name       VARCHAR(100)  NOT NULL DEFAULT 'CDev Studio',
+  name                VARCHAR(255)  NOT NULL,
+  file_url            TEXT          NOT NULL,
+  file_size           VARCHAR(50)   NOT NULL DEFAULT '1.0 MB',
+  file_type           VARCHAR(50)   NOT NULL DEFAULT 'document',
+  is_internal         BOOLEAN       NOT NULL DEFAULT false,
+  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_project_files_project_id ON projects.project_files (project_id);
+CREATE INDEX idx_project_files_internal ON projects.project_files (project_id, is_internal);
+
+CREATE TABLE projects.project_deployments (
+  id                  UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id          UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  environment         VARCHAR(30)   NOT NULL CHECK (environment IN ('development', 'staging', 'production', 'demo')),
+  status              VARCHAR(30)   NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deploying', 'inactive', 'maintenance')),
+  url                 TEXT          NOT NULL,
+  version             VARCHAR(50)   NOT NULL DEFAULT 'v1.0.0',
+  last_deployed_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_deployments_project_id ON projects.project_deployments (project_id);
+
+CREATE TABLE projects.project_activities (
+  id                  UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id          UUID          NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  actor_id            UUID          NULL,
+  actor_name          VARCHAR(100)  NOT NULL,
+  actor_role          VARCHAR(50)   NOT NULL,
+  action_type         VARCHAR(50)   NOT NULL,
+  description         TEXT          NOT NULL,
+  created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_activities_project_id ON projects.project_activities (project_id, created_at DESC);
+
